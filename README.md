@@ -137,9 +137,7 @@ first install. To remove the stack and keep its data, run
 
 #### Manual deployment or an existing reverse proxy
 
-Deploy [stack.yml](stack.yml) as a new stack from a manager or through
-Portainer. Set `PANEL_ADMIN_PASSWORD` and a shared `PANEL_MODULE_SECRET`.
-From a manager, run:
+Deploy [stack.yml](stack.yml) as a new stack from a manager or through Portainer. Set `PANEL_ADMIN_PASSWORD` and a shared `PANEL_MODULE_SECRET`. See [Metrics across nodes](docs/operations.md#metrics-across-nodes) to give agents dedicated keys. Run the following from a manager.
 
 ```sh
 export PANEL_ADMIN_PASSWORD PANEL_MODULE_SECRET
@@ -200,12 +198,15 @@ still permits Docker API calls. Keep the socket private.
 | `PANEL_DB` | `/data/modularnost.db` in the image, `modularnost.db` when run from source | SQLite file |
 | `PANEL_ADMIN_USER` | `admin` | first start only |
 | `PANEL_ADMIN_PASSWORD` | generated | first start only |
-| `PANEL_MODULE_SECRET` | new on every start | signs module and agent tokens; pin it if you run agents |
+| `PANEL_MODULE_SECRET` | new on every start | master secret for module tokens and node credentials; pin it if you run agents or firewalls |
 | `PANEL_AGENT_SERVICE` | unset | agent service name, e.g. `panel_agent`; unset means single-node |
 | `PANEL_AGENT_PORT` | `8080` | port the agents listen on |
-| `PANEL_MODE` | unset (panel) | `agent` reports node stats, `firewall` applies node firewall rules, `firewall-clear` removes those rules and exits |
+| `PANEL_AGENT_PUBLIC_KEY` | unset | raw standard base64 Ed25519 public key for agent requests; if unset, the agent checks legacy tokens using `PANEL_MODULE_SECRET` |
+| `PANEL_AGENT_PROBE_KEY` | unset | 32-byte hex key for registry probes; required with `PANEL_AGENT_PUBLIC_KEY`, derived from `PANEL_MODULE_SECRET` on legacy agents |
+| `PANEL_MODE` | unset (panel) | `agent` serves node stats and local Docker operations, `firewall` applies node firewall rules, `firewall-clear` removes those rules and exits, and `node-credentials` reads the master secret from stdin, prints the two agent keys and firewall token, and exits |
 | `PANEL_NODE` | Docker node name for the agent, OS hostname for the firewall | node name reported to the panel |
 | `PANEL_CORE_URL` | unset | panel URL required in `firewall` mode |
+| `PANEL_FIREWALL_TOKEN` | unset | firewall token for authenticating to the panel; falls back to derivation from `PANEL_MODULE_SECRET` |
 | `PANEL_FIREWALL_SSH` | unset | comma-separated SSH ports to keep open in addition to `22` |
 | `PANEL_FIREWALL_KEEP` | unset | initial allowed ports, e.g. `10050/tcp,53/udp` |
 | `PANEL_NETWORK` | detected | overrides the default network for modules |
