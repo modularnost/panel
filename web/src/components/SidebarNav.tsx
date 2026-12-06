@@ -32,7 +32,8 @@ const CLUSTER_ITEMS: NavItem[] = [
 ];
 
 const SETTINGS_ITEMS: NavItem[] = [
-  { to: "/settings", label: "Settings", icon: "settings" },
+  { to: "/settings", label: "Settings", icon: "settings", end: true },
+  { to: "/settings/audit", label: "Audit log", icon: "description" },
   { to: "/webhooks", label: "Webhooks", icon: "webhook" },
   { to: "/users", label: "Users", icon: "group" },
 ];
@@ -115,7 +116,7 @@ export function SidebarNav({
 
       <NavGroup active={clusterActive} pathname={pathname} icon="hub" label="Cluster">
         {clusterItems.map((item) => (
-          <NavLink key={item.to} to={item.to} className="item sub">
+          <NavLink key={item.to} to={item.to} end={item.end} className="item sub">
             <Icon name={item.icon} size={20} />
             {item.label}
           </NavLink>
@@ -149,7 +150,7 @@ export function SidebarNav({
           badge={pendingUpdates > 0 ? <Chip tone="ok">{pendingUpdates}</Chip> : undefined}
         >
           {SETTINGS_ITEMS.map((item) => (
-            <NavLink key={item.to} to={item.to} className="item sub">
+            <NavLink key={item.to} to={item.to} end={item.end} className="item sub">
               <Icon name={item.icon} size={20} />
               {item.label}
             </NavLink>
