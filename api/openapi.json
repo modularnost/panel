@@ -4623,6 +4623,7 @@
     },
     "/api/v1/node-usage": {
       "get": {
+        "description": "Requires the viewer role.",
         "operationId": "list-node-usage",
         "responses": {
           "200": {
