@@ -6,7 +6,6 @@ package firewall
 import (
 	"bytes"
 	"context"
-	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -23,6 +22,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"modularnost/internal/nodecred"
 )
 
 // Chain is hooked into INPUT and guards what the host itself listens on.
@@ -59,9 +60,7 @@ type Spec struct {
 
 // Token is what a firewall service presents to the panel, and what the panel checks.
 func Token(secret string) string {
-	mac := hmac.New(sha256.New, []byte(secret))
-	mac.Write([]byte("service:firewall"))
-	return hex.EncodeToString(mac.Sum(nil))
+	return nodecred.FirewallToken(secret)
 }
 
 // ParsePorts reads "10050/tcp,53/udp"; a bare number is tcp.
@@ -407,12 +406,12 @@ const CoreRequestTimeout = 15 * time.Second
 // Run is the firewall service: ask the panel what to allow, apply it, say what
 // happened, and do it again. The panel being away leaves the last rules in
 // place, which is the safe side of that.
-func Run(ctx context.Context, coreURL, secret, node string, every time.Duration) {
+func Run(ctx context.Context, coreURL, token, node string, every time.Duration) {
 	c := &http.Client{Timeout: CoreRequestTimeout}
 	var rules ruleState
 	var lastSig, lastErr, lastIPv6Err string
 	for {
-		spec, err := fetch(ctx, c, coreURL, secret, node)
+		spec, err := fetch(ctx, c, coreURL, token, node)
 		var ipv6Err error
 		if err == nil {
 			ipv6Err, err = rules.reconcile(ctx, spec, execRun, readManagedRules, kernelIPv6Disabled)
@@ -431,7 +430,7 @@ func Run(ctx context.Context, coreURL, secret, node string, every time.Duration)
 			log.Printf("firewall: applied %d allowed, %d ssh, %d peers (%s)", len(spec.Allow), len(spec.SSH), len(spec.Peers), st.Sig)
 		}
 		lastSig, lastErr, lastIPv6Err = st.Sig, st.Error, st.IPv6Error
-		report(ctx, c, coreURL, secret, st)
+		report(ctx, c, coreURL, token, st)
 
 		select {
 		case <-ctx.Done():
@@ -441,13 +440,13 @@ func Run(ctx context.Context, coreURL, secret, node string, every time.Duration)
 	}
 }
 
-func fetch(ctx context.Context, c *http.Client, coreURL, secret, node string) (Spec, error) {
+func fetch(ctx context.Context, c *http.Client, coreURL, token, node string) (Spec, error) {
 	u := strings.TrimRight(coreURL, "/") + "/internal/firewall?node=" + url.QueryEscape(node)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
 		return Spec{}, err
 	}
-	req.Header.Set("X-Panel-Token", Token(secret))
+	req.Header.Set("X-Panel-Token", token)
 	resp, err := c.Do(req)
 	if err != nil {
 		return Spec{}, fmt.Errorf("asking the panel: %w", err)
@@ -463,13 +462,13 @@ func fetch(ctx context.Context, c *http.Client, coreURL, secret, node string) (S
 	return s, nil
 }
 
-func report(ctx context.Context, c *http.Client, coreURL, secret string, st Status) {
+func report(ctx context.Context, c *http.Client, coreURL, token string, st Status) {
 	body, _ := json.Marshal(st)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(coreURL, "/")+"/internal/firewall/applied", bytes.NewReader(body))
 	if err != nil {
 		return
 	}
-	req.Header.Set("X-Panel-Token", Token(secret))
+	req.Header.Set("X-Panel-Token", token)
 	req.Header.Set("Content-Type", "application/json")
 	if resp, err := c.Do(req); err == nil {
 		resp.Body.Close()

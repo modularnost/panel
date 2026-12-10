@@ -40,9 +40,11 @@ The panel blocks pausing or draining an active manager when there is no other re
 
 ### Metrics across nodes
 
-Docker has no cluster-wide stats API. A manager’s socket sees only its own containers, so the panel image also runs as a `global` agent service. The panel finds replicas through `tasks.<agent service>` and combines their reports. The stats endpoint stays on the overlay network and requires a token derived from the shared secret. The panel warns when some nodes did not report.
+Docker has no cluster-wide stats API. A manager’s socket sees only its own containers, so the panel image also runs as a `global` agent service. The panel finds replicas through `tasks.<agent service>` and combines their reports. Agent endpoints for stats and local Docker operations stay on the overlay network. The panel warns when some nodes did not report.
 
-[stack.yml](../stack.yml) includes the agent. Set the same fixed `PANEL_MODULE_SECRET` on the panel and agents, and set `PANEL_AGENT_SERVICE` on the panel to the agent service name. On a single node, you can leave `PANEL_AGENT_SERVICE` unset and the panel reads the local socket. See the [resource sizing guide](resource-tuning.md).
+[stack.yml](../stack.yml) includes the agent. Set a fixed `PANEL_MODULE_SECRET` on the panel and set `PANEL_AGENT_SERVICE` to the agent service name. The installer gives agents `PANEL_AGENT_PUBLIC_KEY` to verify signed requests and `PANEL_AGENT_PROBE_KEY` to decrypt registry probes. For a manual deployment, run the same panel image in `PANEL_MODE=node-credentials` and pass the panel’s master secret on stdin. Set the two agent variables from its output and remove `PANEL_MODULE_SECRET` from the agent service. With the supplied manual stack, agents use the same fixed secret as the panel and authenticate with legacy tokens.
+
+On a single node, you can leave `PANEL_AGENT_SERVICE` unset and the panel reads the local socket. See the [resource sizing guide](resource-tuning.md).
 
 Overview reports Linux host CPU and memory. To show free space on the Docker data filesystem, bind-mount a directory from that filesystem read-only into the panel and agents, and set `PANEL_HOST_DISK_PATH` to the mount path inside the containers.
 
@@ -141,7 +143,7 @@ When an update is available, expand **Manual update** for the SQLite backup comm
 
 To update a stack managed outside the panel, change the image tag for the panel and agents in that stack’s Compose and redeploy it. **Settings → Updates** changes the running services and can rewrite the installer-managed Compose when `PANEL_STACK_FILE` is mounted. It cannot rewrite the Compose stored in Portainer.
 
-When upgrading across a change to the internal token format, redeploy the whole panel stack on the same version, including the agents and firewall. For installer-managed stacks, re-run the installer with the current settings. Mixed versions cannot authenticate to each other during the rollout.
+When upgrading across a change to the internal token format, redeploy the whole panel stack on the same version, including the agents and firewall. Mixed versions can fail to authenticate during the rollout. The upgrade to signed panel-to-agent requests also changes the encryption key for registry probes, which can fail during rollout. Re-running the installer for this upgrade replaces the shared secret in worker service configurations with dedicated credentials. After upgrading an installer-managed cluster, delete `/etc/modularnost/secret` (or `$PANEL_CONFIG/secret`) and re-run the installer to rotate the master secret. Modules receive their new tokens on the next manifest fetch.
 
 ## Troubleshooting
 
