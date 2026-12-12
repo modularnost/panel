@@ -48,6 +48,25 @@ func TestManifestContract(t *testing.T) {
 	}
 }
 
+func TestManifestRequiresUnambiguousPaths(t *testing.T) {
+	for _, p := range []string{"/report?tab=x", "/report#tab", "/report%20", "/report;tab", "/report\\tab", "/report\n"} {
+		m := Manifest{Contract: ContractVersion, Contributions: []Contribution{{Slot: SlotNav, Title: "Report", Path: p}}}
+		if err := m.validate(); err == nil {
+			t.Errorf("accepted ambiguous path %q", p)
+		}
+	}
+	for _, role := range []string{"viewer", "operator", "admin", ""} {
+		m := Manifest{Contract: ContractVersion, Contributions: []Contribution{
+			{Slot: SlotNav, Title: "Report", Path: "/report"},
+			{Slot: SlotServiceTab, Title: "Report", Path: "/report/", Role: role},
+		}}
+		conflict := role == "admin" || role == "viewer"
+		if err := m.validate(); (err != nil) != conflict {
+			t.Errorf("role %q: expected conflict=%v, got %v", role, conflict, err)
+		}
+	}
+}
+
 func TestRoleForUsesTheLongestDeclaredPrefix(t *testing.T) {
 	m := Module{Manifest: Manifest{Contributions: []Contribution{
 		{Slot: SlotNav, Path: "/", Role: "viewer"},

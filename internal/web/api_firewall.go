@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/hmac"
 	"encoding/json"
+	"maps"
 	"net"
 	"net/http"
 	"net/netip"
@@ -37,8 +38,9 @@ const peerLife = 24 * time.Hour
 const staleAfter = 3 * time.Minute
 
 type firewallStates struct {
-	mu sync.Mutex
-	by map[string]firewallState
+	mu        sync.Mutex
+	by        map[string]firewallState
+	lastPrune time.Time
 }
 
 type firewallState struct {
@@ -49,10 +51,17 @@ type firewallState struct {
 func (f *firewallStates) set(st firewall.Status) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	now := time.Now()
 	if f.by == nil {
 		f.by = map[string]firewallState{}
+		f.lastPrune = now
+	} else if now.Sub(f.lastPrune) >= staleAfter {
+		maps.DeleteFunc(f.by, func(_ string, report firewallState) bool {
+			return now.Sub(report.At) > staleAfter
+		})
+		f.lastPrune = now
 	}
-	f.by[st.Node] = firewallState{st, time.Now()}
+	f.by[st.Node] = firewallState{st, now}
 }
 
 // state returns "unknown" and an empty error when a node has never reported or
@@ -95,7 +104,7 @@ func hostOf(addr string) (string, bool) {
 		addr = host
 	}
 	a, err := netip.ParseAddr(addr)
-	if err != nil {
+	if err != nil || a.Zone() != "" {
 		return "", false
 	}
 	return a.Unmap().String(), true
@@ -170,7 +179,12 @@ func buildFirewallSpec(cfg FirewallConfig, nodes []docker.Node, pending []string
 			peers = append(peers, h)
 		}
 	}
-	peers = append(peers, pending...)
+	// Ignore invalid entries saved before peer validation was tightened.
+	for _, peer := range pending {
+		if a, err := netip.ParseAddr(peer); err == nil && a.Zone() == "" {
+			peers = append(peers, a.Unmap().String())
+		}
+	}
 	allow := []firewall.Port{{Port: 80, Proto: "tcp"}, {Port: 443, Proto: "tcp"}}
 	for _, p := range ports {
 		allow = append(allow, firewall.Port{Port: p.Port, Proto: p.Proto})
@@ -239,7 +253,7 @@ func (s *Server) registerFirewall(api huma.API) {
 		DefaultStatus: http.StatusCreated,
 	}, func(ctx context.Context, in *firewallPeerInput) (*struct{ Body apiFirewallPeer }, error) {
 		a, err := netip.ParseAddr(in.Body.Address)
-		if err != nil {
+		if err != nil || a.Zone() != "" {
 			return nil, problem(http.StatusUnprocessableEntity, "invalid_input", "that is not an IP address")
 		}
 		a = a.Unmap()

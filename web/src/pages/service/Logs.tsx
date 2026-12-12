@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { api, call } from "../../api/client";
-import { MAX_LINES, capLines, parseLine } from "../../logs";
+import { LogBuffer, MAX_LINES, MAX_LOG_CHARS, parseLine } from "../../logs";
 import { useService } from "./Layout";
 import { Select } from "../../components/Select";
 import { Button } from "../../components/Button";
@@ -29,7 +29,7 @@ export function Logs() {
   });
 
   useEffect(() => {
-    let buffer: string[] = [];
+    const buffer = new LogBuffer();
     let dirty = false;
     setView(null);
     setProblem("");
@@ -42,7 +42,6 @@ export function Logs() {
     source.onopen = () => setConnected(true);
     source.addEventListener("line", (e) => {
       buffer.push(parseLine((e as MessageEvent).data));
-      if (buffer.length >= 2 * MAX_LINES) buffer = capLines(buffer);
       dirty = true;
     });
     source.addEventListener("problem", (e) => {
@@ -66,8 +65,7 @@ export function Logs() {
     // Lines arrive in bursts; painting a few times a second is plenty.
     const paint = setInterval(() => {
       if (!dirty || pausedRef.current) return;
-      buffer = capLines(buffer);
-      setView(buffer.join("\n"));
+      setView(buffer.text());
       dirty = false;
     }, 250);
 
@@ -112,7 +110,7 @@ export function Logs() {
       <pre className="logbox" ref={box} onScroll={onScroll}>
         {view ?? (problem ? "" : "Waiting for output…")}
       </pre>
-      <p className="muted">Showing the last {MAX_LINES} lines at most.</p>
+      <p className="muted">Showing up to {MAX_LINES.toLocaleString()} recent lines or {MAX_LOG_CHARS.toLocaleString()} characters, whichever comes first.</p>
     </>
   );
 }

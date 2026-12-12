@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 
 	"modularnost/internal/docker"
 )
@@ -62,6 +64,89 @@ type statsTransport func(*http.Request) (*http.Response, error)
 
 func (f statsTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return f(req)
+}
+
+func TestAgentStopsAtRedirects(t *testing.T) {
+	c := NewCollector("panel_agent", "8080", "secret", nil)
+	c.http.Transport = statsTransport(func(req *http.Request) (*http.Response, error) {
+		if req.URL.Path != "/stats" {
+			t.Fatal("followed a redirect with the agent credentials")
+		}
+		return &http.Response{
+			StatusCode: http.StatusTemporaryRedirect, Header: http.Header{"Location": {"/other"}}, Body: http.NoBody,
+		}, nil
+	})
+	if _, err := c.fetch(t.Context(), "192.0.2.1:8080", ""); err == nil {
+		t.Error("accepted a redirect as a stats response")
+	}
+}
+
+func TestStatsResponseLimits(t *testing.T) {
+	c := NewCollector("panel_agent", "8080", "secret", nil)
+	for _, tc := range []struct {
+		name, body string
+		valid      bool
+	}{
+		{"empty node", "null", true},
+		{"empty list", "[]", true},
+		{"truncated", "[{}", false},
+		{"trailing data", "[]{}", false},
+		{"oversize", "[]" + strings.Repeat(" ", maxAgentResponse), false},
+		{"too many rows", "[" + strings.Repeat("{},", maxAgentRows) + "{}]", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c.http.Transport = statsTransport(func(*http.Request) (*http.Response, error) {
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(tc.body))}, nil
+			})
+			if _, err := c.fetch(t.Context(), "192.0.2.1:8080", ""); (err == nil) != tc.valid {
+				t.Errorf("valid = %t, error %v", tc.valid, err)
+			}
+		})
+	}
+}
+
+func TestStatsDeadlineMarksQueuedAgentsPartial(t *testing.T) {
+	c := NewCollector("agent", "8080", "secret", nil)
+	c.lookupHost = func(context.Context, string) ([]string, error) {
+		return []string{"192.0.2.1", "192.0.2.2"}, nil
+	}
+	for range cap(c.statsSlots) {
+		c.statsSlots <- struct{}{}
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	rows, err := c.collect(ctx, "")
+	if err != nil || len(rows) != 2 || !rows[0].Partial || !rows[1].Partial {
+		t.Fatalf("queued nodes after deadline = %+v, %v", rows, err)
+	}
+}
+
+func TestStatsLimitsConcurrentAgentRequests(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := NewCollector("panel_agent", "8080", "secret", nil)
+		c.lookupHost = func(context.Context, string) ([]string, error) {
+			return make([]string, 40), nil
+		}
+		var started atomic.Int32
+		release := make(chan struct{})
+		c.http.Transport = statsTransport(func(*http.Request) (*http.Response, error) {
+			started.Add(1)
+			<-release
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader("[{}]"))}, nil
+		})
+		for _, service := range []string{"web", "db"} {
+			go func() {
+				if got, err := c.collect(t.Context(), service); err != nil || len(got) != 40 {
+					t.Errorf("got %d rows for %s, error %v", len(got), service, err)
+				}
+			}()
+		}
+		synctest.Wait()
+		if n := started.Load(); n == 0 || n > maxStatsRequests {
+			t.Errorf("%d requests in flight, want 1–%d", n, maxStatsRequests)
+		}
+		close(release)
+	})
 }
 
 func TestStatsKeepsDataWhenAnAgentFails(t *testing.T) {

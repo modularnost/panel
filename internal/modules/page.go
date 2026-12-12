@@ -143,7 +143,7 @@ const (
 
 // ActionPath accepts only a canonical path below /action/.
 func ActionPath(p string) (string, bool) {
-	if !strings.HasPrefix(p, "/action/") || strings.ContainsAny(p, "?#\\%;") || path.Clean(p) != p {
+	if !strings.HasPrefix(p, "/action/") || ambiguousPath(p) || path.Clean(p) != p {
 		return "", false
 	}
 	return p, true

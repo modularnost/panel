@@ -68,7 +68,10 @@ through the panel, behind its authentication.
 The only required endpoint. The core fetches it during discovery, every 15
 seconds, with `X-Panel-Module` and `X-Panel-Token` set — that is how a module
 receives its token, before any user request and again after the core restarts
-with a new secret. Keep the latest one and use it to call back.
+with a new secret. Verify a new token against the configured core before
+replacing a working token. Return the manifest before waiting for verification
+so the core can finish discovery. Use the direct core URL and disable redirects
+on requests carrying credentials.
 
 ```json
 {
@@ -98,6 +101,11 @@ of the menu.
 A contribution is one thing the module puts into the panel. Every one has a
 `slot` (where), a `title` (what the user reads), a `path` (the page of yours
 it asks for), and optionally a `role`.
+
+Use a plain path starting with `/`. Keep query parameters in page links.
+The manifest rejects parent segments, query strings, fragments, percent
+escapes, backslashes, semicolons and control characters. Slots sharing a
+normalized path must agree on its role. This includes `/report` and `/report/`.
 
 | Slot | Where it appears |
 | --- | --- |
@@ -269,8 +277,8 @@ X-Panel-Module: metrics
 X-Panel-Token: <whatever arrived in X-Panel-Token>
 ```
 
-The token is an HMAC of the module name keyed with the core's secret. The core
-stores nothing, and the token can't be forged without that secret.
+The core derives the token from its secret and the module name. For catalog
+installs it also binds the token to the service ID and approved image.
 
 | Endpoint | Permission | Returns |
 | --- | --- | --- |
@@ -318,10 +326,9 @@ A module installed outside the catalog can use only permissions that its current
 
 ## Gotchas
 
-**The token arrives with the manifest request, not at startup.** Remember it
-from every request the core makes (see `remember()` in
-[metrics-module](../examples/metrics-module/main.go)) — a module that only reads
-it from page requests cannot work while nobody is watching.
+**The token arrives with the manifest request.** Verify it on discovery so
+scheduled work can run even when nobody has opened a page. See `remember()` in
+[metrics-module](../examples/metrics-module/main.go).
 
 **Discovery is cached for 15 seconds.** Changed your manifest? Wait.
 

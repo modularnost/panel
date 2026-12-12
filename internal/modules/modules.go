@@ -27,6 +27,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"modularnost/internal/docker"
 	"modularnost/internal/store"
@@ -71,6 +72,10 @@ type Contribution struct {
 	Match map[string]string `json:"match,omitempty"`
 }
 
+func ambiguousPath(p string) bool {
+	return strings.ContainsAny(p, "?#\\%;") || strings.IndexFunc(p, unicode.IsControl) >= 0
+}
+
 // validate skips unknown slots for compatibility and rejects the whole manifest
 // if a contribution to a known slot is invalid.
 func (m *Manifest) validate() error {
@@ -81,6 +86,7 @@ func (m *Manifest) validate() error {
 		return fmt.Errorf("the manifest is contract %d, this panel understands %d", m.Contract, ContractVersion)
 	}
 	known := m.Contributions[:0]
+	roles := make(map[string]string)
 	for i, c := range m.Contributions {
 		switch c.Slot {
 		case SlotNav, SlotServiceTab, SlotServicesAction:
@@ -90,8 +96,8 @@ func (m *Manifest) validate() error {
 		if strings.TrimSpace(c.Title) == "" {
 			return fmt.Errorf("contribution %d (%s): no title", i, c.Slot)
 		}
-		if !strings.HasPrefix(c.Path, "/") || slices.Contains(strings.Split(c.Path, "/"), "..") {
-			return fmt.Errorf("contribution %d (%s): path %q must start with / and not climb", i, c.Slot, c.Path)
+		if !strings.HasPrefix(c.Path, "/") || ambiguousPath(c.Path) || strings.Contains(c.Path+"/", "/../") {
+			return fmt.Errorf("contribution %d (%s): path %q must start with / and contain only plain path segments", i, c.Slot, c.Path)
 		}
 		if !slices.Contains([]string{"", store.RoleViewer, store.RoleOperator, store.RoleAdmin}, c.Role) {
 			return fmt.Errorf("contribution %d (%s): unknown role %q", i, c.Slot, c.Role)
@@ -99,6 +105,11 @@ func (m *Manifest) validate() error {
 		if c.Role == "" {
 			c.Role = store.RoleOperator
 		}
+		key := path.Clean(c.Path)
+		if role, exists := roles[key]; exists && role != c.Role {
+			return fmt.Errorf("contribution %d (%s): conflicting roles for path %q", i, c.Slot, key)
+		}
+		roles[key] = c.Role
 		known = append(known, c)
 	}
 	m.Contributions = known

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { capLines, parseLine } from "./logs";
+import { LogBuffer, parseLine } from "./logs";
 
 describe("parseLine", () => {
   it("takes the text of a line event", () => {
@@ -12,13 +12,23 @@ describe("parseLine", () => {
   });
 });
 
-describe("capLines", () => {
-  it("keeps the newest lines", () => {
-    expect(capLines(["a", "b", "c", "d"], 2)).toEqual(["c", "d"]);
+describe("LogBuffer", () => {
+  it("keeps the newest lines through repeated bursts without rendering", () => {
+    const logs = new LogBuffer(3, 100);
+    for (let i = 0; i < 100; i++) logs.push(String(i));
+    expect(logs.text()).toBe("97\n98\n99");
   });
 
-  it("leaves a short list alone", () => {
-    const lines = ["a", "b"];
-    expect(capLines(lines, 5)).toBe(lines);
+  it("counts separators and keeps the newest complete lines", () => {
+    const logs = new LogBuffer(10, 5);
+    logs.push("ab");
+    logs.push("cd");
+    expect(logs.text()).toBe("ab\ncd");
+    logs.push("");
+    expect(logs.text()).toBe("cd\n");
+    logs.push("123456");
+    expect(logs.text()).toBe("23456");
+    logs.push("ok");
+    expect(logs.text()).toBe("ok");
   });
 });

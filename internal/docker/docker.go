@@ -609,30 +609,36 @@ func (c *Client) Stats(ctx context.Context, service string) ([]TaskStats, error)
 		return nil, err
 	}
 
-	if len(list.Items) == 0 {
-		return nil, nil
+	if len(list.Items) == 0 || ctx.Err() != nil {
+		return nil, ctx.Err()
 	}
 	out := make([]TaskStats, len(list.Items))
 	var wg sync.WaitGroup
+sampling:
 	for i, ct := range list.Items {
-		st := &out[i]
-		st.Service = ct.Labels["com.docker.swarm.service.name"]
-		st.Stack = ct.Labels["com.docker.stack.namespace"]
-		st.Slot = slotFromTaskName(ct.Labels["com.docker.swarm.task.name"])
 		select {
 		case containerStatsSlots <- struct{}{}:
 		case <-ctx.Done():
-			st.Err = ctx.Err().Error()
-			continue
+			break sampling
 		}
 		wg.Go(func() {
 			defer func() { <-containerStatsSlots }()
+			if ctx.Err() != nil {
+				return
+			}
+			st := &out[i]
+			st.Service = ct.Labels["com.docker.swarm.service.name"]
+			st.Stack = ct.Labels["com.docker.stack.namespace"]
+			st.Slot = slotFromTaskName(ct.Labels["com.docker.swarm.task.name"])
 			if err := c.containerStats(ctx, ct.ID, st); err != nil {
 				st.Err = err.Error()
 			}
 		})
 	}
 	wg.Wait()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	SortStats(out)
 	return out, nil
 }

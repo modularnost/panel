@@ -106,7 +106,7 @@ func (s Spec) Validate() error {
 		}
 	}
 	for _, a := range s.Peers {
-		if _, err := netip.ParseAddr(a); err != nil {
+		if addr, err := netip.ParseAddr(a); err != nil || addr.Zone() != "" {
 			return fmt.Errorf("peer address %q", a)
 		}
 	}
@@ -197,7 +197,7 @@ func sortedPeers(in []string, v6 bool) []string {
 	set := map[string]bool{}
 	for _, a := range in {
 		addr, err := netip.ParseAddr(a)
-		if err != nil {
+		if err != nil || addr.Zone() != "" {
 			continue
 		}
 		addr = addr.Unmap()
@@ -407,7 +407,12 @@ const CoreRequestTimeout = 15 * time.Second
 // happened, and do it again. The panel being away leaves the last rules in
 // place, which is the safe side of that.
 func Run(ctx context.Context, coreURL, token, node string, every time.Duration) {
-	c := &http.Client{Timeout: CoreRequestTimeout}
+	c := &http.Client{
+		Timeout: CoreRequestTimeout,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
 	var rules ruleState
 	var lastSig, lastErr, lastIPv6Err string
 	for {
