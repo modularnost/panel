@@ -5,7 +5,7 @@ import { Button } from "./Button";
 import { TextField } from "./TextField";
 import { RegistrySelect } from "./RegistrySelect";
 
-const ComposeYamlEditor = lazy(() => import("./ComposeYamlEditor"));
+const ConfigEditor = lazy(() => import("./ConfigEditor"));
 
 type Props = {
   name: string;
@@ -13,12 +13,11 @@ type Props = {
   initialEnvironment?: string;
   initialRegistry?: string;
   placeholder?: string;
-  onDeployed?: (name: string) => void;
 };
 
 // ComposeEditor deploys a compose file for a stack. Deploying prunes, so what
 // is not in the file leaves the cluster; that is the one thing worth saying.
-export function ComposeEditor({ name, initial, initialEnvironment = "", initialRegistry = "", placeholder, onDeployed }: Props) {
+export function ComposeEditor({ name, initial, initialEnvironment = "", initialRegistry = "", placeholder }: Props) {
   const [compose, setCompose] = useState(initial);
   const [environment, setEnvironment] = useState(initialEnvironment);
   const [registryHost, setRegistryHost] = useState(initialRegistry);
@@ -30,7 +29,6 @@ export function ComposeEditor({ name, initial, initialEnvironment = "", initialR
       for (const key of ["stacks", "stack", "services", "deploys"]) {
         queryClient.invalidateQueries({ queryKey: [key] });
       }
-      onDeployed?.(name);
     },
   });
 
@@ -53,7 +51,7 @@ export function ComposeEditor({ name, initial, initialEnvironment = "", initialR
           mono
         />
       }>
-        <ComposeYamlEditor initial={compose} onChange={setCompose} placeholder={placeholder} />
+        <ConfigEditor initial={compose} onChange={setCompose} placeholder={placeholder} />
       </Suspense>
       <TextField
         label="Environment variables"

@@ -59,56 +59,71 @@ func (s *Server) registerStackActions(api huma.API) {
 	operator := s.humaAuth(api, store.RoleOperator)
 	admin := s.humaAuth(api, store.RoleAdmin)
 
-	huma.Register(api, huma.Operation{
-		OperationID: "deploy-stack", Method: http.MethodPut, Path: "/api/v1/stacks/{name}",
-		Summary:     "Create a stack or update it from a compose file, and keep the file",
-		Middlewares: admin, Security: signedIn,
-	}, func(ctx context.Context, in *struct {
+	type deployInput struct {
 		Name string `path:"name"`
 		Body apiStackCompose
-	}) (*stackResultOutput, error) {
-		if !docker.ValidName(in.Name) {
-			return nil, problem(http.StatusUnprocessableEntity, "invalid_input", "name: letters, digits, dot, dash and underscore only")
-		}
-		if strings.TrimSpace(in.Body.Compose) == "" {
-			return nil, problem(http.StatusUnprocessableEntity, "invalid_input", "compose: the file is empty")
-		}
-		defer s.lockStack(in.Name)()
-		stored, _, err := s.DB.Stack(in.Name)
-		if err != nil {
-			return nil, backendProblem(http.StatusInternalServerError, "internal", err)
-		}
-		stored.Name, stored.Compose = in.Name, in.Body.Compose
-		if in.Body.Environment != nil {
-			stored.Environment = *in.Body.Environment
-		}
-		values, err := docker.ParseStackEnvironment(stored.Environment)
-		if err != nil {
-			return nil, problem(http.StatusUnprocessableEntity, "invalid_input", err.Error())
-		}
-		if in.Body.RegistryHost != nil {
-			stored.RegistryHost = *in.Body.RegistryHost
-		}
-		auth, err := s.registryCredentials(stored.RegistryHost)
-		if err != nil {
-			return nil, err
-		}
-		me, _ := ctx.Value(ctxKey{}).(store.User)
-		stored.UpdatedBy = me.Username
-		finish, _ := s.DB.StartDeploy(store.DeployEvent{
-			StackName: in.Name, Source: "api", TriggeredBy: me.Username})
-		deployCtx, cancel := deployContext(ctx)
-		defer cancel()
-		out, err := s.Docker.DeployStack(deployCtx, stored.Name, stored.Compose, values, auth)
-		finish("", "", err)
-		if err != nil {
-			return nil, backendProblem(http.StatusBadGateway, "deploy_failed", err)
-		}
-		if err := s.DB.SaveStack(stored); err != nil {
-			return nil, backendProblem(http.StatusInternalServerError, "internal", err)
-		}
-		return &stackResultOutput{Body: apiStackResult{Name: in.Name, Output: out}}, nil
-	})
+	}
+	registerDeploy := func(method, operation, summary string) {
+		huma.Register(api, huma.Operation{
+			OperationID: operation, Method: method, Path: "/api/v1/stacks/{name}",
+			Summary: summary, Middlewares: admin, Security: signedIn,
+		}, func(ctx context.Context, in *deployInput) (*stackResultOutput, error) {
+			if !docker.ValidName(in.Name) {
+				return nil, problem(http.StatusUnprocessableEntity, "invalid_input", "name: letters, digits, dot, dash and underscore only")
+			}
+			if strings.TrimSpace(in.Body.Compose) == "" {
+				return nil, problem(http.StatusUnprocessableEntity, "invalid_input", "compose: the file is empty")
+			}
+			defer s.lockStack(in.Name)()
+			stored, exists, err := s.DB.Stack(in.Name)
+			if err != nil {
+				return nil, backendProblem(http.StatusInternalServerError, "internal", err)
+			}
+			if method == http.MethodPost {
+				if !exists {
+					exists, err = s.Docker.StackExists(ctx, in.Name)
+					if err != nil {
+						return nil, backendProblem(http.StatusBadGateway, "docker_unavailable", err)
+					}
+				}
+				if exists {
+					return nil, problem(http.StatusConflict, "stack_exists", "A stack with this name already exists. Choose another name.")
+				}
+			}
+			stored.Name, stored.Compose = in.Name, in.Body.Compose
+			if in.Body.Environment != nil {
+				stored.Environment = *in.Body.Environment
+			}
+			values, err := docker.ParseStackEnvironment(stored.Environment)
+			if err != nil {
+				return nil, problem(http.StatusUnprocessableEntity, "invalid_input", err.Error())
+			}
+			if in.Body.RegistryHost != nil {
+				stored.RegistryHost = *in.Body.RegistryHost
+			}
+			auth, err := s.registryCredentials(stored.RegistryHost)
+			if err != nil {
+				return nil, err
+			}
+			me, _ := ctx.Value(ctxKey{}).(store.User)
+			stored.UpdatedBy = me.Username
+			finish, _ := s.DB.StartDeploy(store.DeployEvent{
+				StackName: in.Name, Source: "api", TriggeredBy: me.Username})
+			deployCtx, cancel := deployContext(ctx)
+			defer cancel()
+			out, err := s.Docker.DeployStack(deployCtx, stored.Name, stored.Compose, values, auth)
+			finish("", "", err)
+			if err != nil {
+				return nil, backendProblem(http.StatusBadGateway, "deploy_failed", err)
+			}
+			if err := s.DB.SaveStack(stored); err != nil {
+				return nil, backendProblem(http.StatusInternalServerError, "internal", err)
+			}
+			return &stackResultOutput{Body: apiStackResult{Name: in.Name, Output: out}}, nil
+		})
+	}
+	registerDeploy(http.MethodPost, "create-stack", "Create a stack only if its name is unused")
+	registerDeploy(http.MethodPut, "deploy-stack", "Create a stack or update it from a compose file, and keep the file")
 
 	huma.Register(api, huma.Operation{
 		OperationID: "redeploy-stack", Method: http.MethodPost, Path: "/api/v1/stacks/{name}/redeploy",

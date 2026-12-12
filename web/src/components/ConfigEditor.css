@@ -1,0 +1,317 @@
+.compose-yaml {
+  min-width: 0;
+  margin-bottom: 8px;
+}
+
+.compose-yaml-label {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--md-sys-color-on-surface-variant);
+  font: var(--md-sys-typescale-label-large);
+}
+
+.compose-yaml .cm-editor {
+  min-height: 22rem;
+  max-height: 60vh;
+  border: 1px solid var(--md-sys-color-outline);
+  border-radius: var(--md-sys-shape-extra-small);
+  background: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+}
+
+.compose-yaml .cm-editor.cm-focused {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: -1px;
+}
+
+.compose-yaml .cm-scroller {
+  font: 13px/1.5 var(--mono);
+}
+
+.compose-yaml .cm-editor .cm-content {
+  caret-color: var(--md-sys-color-primary);
+}
+
+.compose-yaml .cm-editor .cm-cursor {
+  border-left-color: var(--md-sys-color-primary);
+}
+
+.compose-yaml .cm-editor .cm-gutters,
+.compose-yaml .cm-editor .cm-panels,
+.compose-yaml .cm-editor .cm-tooltip {
+  border-color: var(--md-sys-color-outline-variant);
+  background: var(--md-sys-color-surface-container);
+  color: var(--md-sys-color-on-surface);
+}
+
+.compose-yaml .cm-editor .cm-gutters,
+.compose-yaml .cm-editor .cm-placeholder {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.compose-yaml .cm-editor .cm-activeLine,
+.compose-yaml .cm-editor .cm-activeLineGutter {
+  background: var(--md-sys-color-surface-container-high);
+}
+
+.compose-yaml .cm-editor .cm-selectionBackground,
+.compose-yaml .cm-editor.cm-focused .cm-selectionBackground,
+.compose-yaml .cm-editor .cm-selectionMatch,
+.compose-yaml .cm-editor .cm-matchingBracket {
+  background: var(--md-sys-color-secondary-container);
+}
+
+.compose-yaml .cm-editor .cm-searchMatch,
+.compose-yaml .cm-editor .cm-tooltip-autocomplete li[aria-selected] {
+  background: var(--md-sys-color-tertiary-container);
+  color: var(--md-sys-color-on-tertiary-container);
+}
+
+.compose-yaml .cm-editor .cm-searchMatch-selected {
+  outline: 1px solid var(--md-sys-color-tertiary);
+}
+
+.compose-yaml .cm-editor .cm-textfield,
+.compose-yaml .cm-editor .cm-button {
+  border-color: var(--md-sys-color-outline);
+  border-radius: var(--md-sys-shape-extra-small);
+  background: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+}
+
+.compose-yaml .cm-editor .cm-lintRange-error,
+.compose-yaml .cm-editor .cm-lintRange-warning {
+  background-image: none;
+  text-decoration: underline wavy var(--md-sys-color-error);
+  text-underline-offset: 2px;
+}
+
+.compose-yaml .cm-editor .cm-lintRange-warning {
+  text-decoration-color: var(--md-sys-color-tertiary);
+}
+
+.compose-yaml-count {
+  margin: 4px 0 0;
+}
+
+.compose-yaml-issues {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 12rem;
+  overflow: auto;
+}
+
+.compose-yaml-issues button {
+  display: grid;
+  grid-template-columns: 6ch 8ch 1fr;
+  gap: 12px;
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--md-sys-color-outline-variant);
+  padding: 10px 12px;
+  background: transparent;
+  color: inherit;
+  font: var(--md-sys-typescale-body-medium);
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.compose-yaml-issues button:is(:hover, :focus-visible) {
+  background: var(--md-sys-color-surface-container-high);
+  outline-offset: -2px;
+}
+
+.compose-yaml-issues code {
+  color: var(--md-sys-color-primary);
+  font-family: var(--mono);
+}
+
+.compose-has-issues,
+.compose-yaml-issues button span:first-of-type {
+  color: var(--md-sys-color-error);
+}
+
+.compose-toolbar .btn.icon {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+}
+
+.compose-toolbar .btn.icon:is(:hover, :focus-visible)::after {
+  content: attr(aria-label);
+  position: absolute;
+  z-index: 3;
+  top: 100%;
+  right: 0;
+  padding: 6px 10px;
+  border-radius: 6px;
+  color: var(--md-sys-color-surface);
+  background: var(--md-sys-color-on-surface);
+  font: var(--md-sys-typescale-body-small);
+  pointer-events: none;
+}
+
+.compose-tools .compose-frame {
+  border: 1px solid var(--md-sys-color-outline);
+  border-radius: var(--md-sys-shape-extra-small);
+  overflow: hidden;
+}
+
+.compose-tools .compose-frame:has(.cm-focused) {
+  border-color: var(--md-sys-color-primary);
+  box-shadow: 0 0 0 1px var(--md-sys-color-primary);
+}
+
+.compose-tools .compose-yaml-count,
+.stack-submit {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.compose-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(3, 44px);
+  column-gap: 8px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.compose-toolbar .error {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+
+.compose-toolbar .compose-yaml-label {
+  margin: 0 auto 0 0;
+}
+
+.compose-tools .compose-host {
+  resize: vertical;
+  overflow: hidden;
+  height: clamp(16rem, 38vh, 30rem);
+  min-height: 12rem;
+}
+
+.compose-tools .cm-editor,
+.compose-tools .cm-editor.cm-focused {
+  border: none;
+  outline: none;
+  height: 100%;
+  min-height: 0;
+  max-height: none;
+}
+
+.compose-tools .compose-yaml-count {
+  justify-content: space-between;
+  background: var(--md-sys-color-surface-container);
+  border-top: 1px solid var(--md-sys-color-outline-variant);
+  margin: 0;
+  padding: 8px 12px;
+}
+
+.compose-tools.expanded {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+  margin: 0;
+  background: var(--md-sys-color-surface);
+}
+
+.compose-tools.expanded .compose-frame {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.compose-tools.expanded .compose-host {
+  flex: 1;
+  min-height: 0;
+  resize: none;
+}
+
+.compose-tools.expanded .compose-yaml-issues {
+  max-height: 20vh;
+  overflow: auto;
+}
+
+body:has(.compose-tools.expanded) {
+  overflow: hidden;
+}
+
+html:has(.stack-create) {
+  scrollbar-gutter: stable;
+}
+
+.stack-create .form {
+  margin-bottom: 20px;
+}
+
+.stack-env:not(.expanded) {
+  margin-block: 20px;
+}
+
+.stack-env .compose-host {
+  height: 8rem;
+  min-height: 6rem;
+}
+
+.compose-tools .compose-yaml-count[hidden] {
+  display: none;
+}
+
+.env-toggle {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0;
+  margin-right: auto;
+  background: none;
+  border: none;
+  color: var(--md-sys-color-on-surface-variant);
+  cursor: pointer;
+  font: var(--md-sys-typescale-label-large);
+}
+
+.env-toggle[aria-expanded="true"] .icon {
+  transform: rotate(90deg);
+}
+
+@media (max-width: 360px) {
+  .env-toggle {
+    grid-column: 1 / -1;
+  }
+
+  .env-toggle ~ input + .btn {
+    grid-column: 2;
+  }
+
+  .env-toggle ~ .error {
+    grid-row: 3;
+  }
+}
+
+.env-toggle:hover {
+  color: var(--md-sys-color-primary);
+}
+
+.stack-submit {
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+@media (max-width: 480px) {
+  .compose-yaml-issues button { gap: 6px; padding-inline: 8px; }
+}

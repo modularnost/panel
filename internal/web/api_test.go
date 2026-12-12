@@ -668,6 +668,7 @@ func TestAPIStackActionsAreGated(t *testing.T) {
 	c, base := apiClient(t)
 	const j = "application/json"
 	actions := []struct{ method, path, body string }{
+		{"POST", "/api/v1/stacks/shop", `{"compose":"services: {}"}`},
 		{"PUT", "/api/v1/stacks/shop", `{"compose":"services: {}"}`},
 		{"POST", "/api/v1/stacks/shop/redeploy", `{}`},
 		{"DELETE", "/api/v1/stacks/shop", ``},
@@ -685,6 +686,42 @@ func TestAPIStackActionsAreGated(t *testing.T) {
 	}
 }
 
+func TestCreateStackRejectsExternalStack(t *testing.T) {
+	daemon := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/_ping":
+			w.Header().Set("API-Version", "1.51")
+		case "/v1.51/services":
+			if !strings.Contains(r.URL.Query().Get("filters"), "com.docker.stack.namespace=shop") {
+				t.Errorf("missing stack filter: %s", r.URL)
+			}
+			_, _ = io.WriteString(w, `[{"ID":"svc1","Spec":{"Name":"shop_web"}}]`)
+		default:
+			t.Errorf("unexpected Docker request: %s", r.URL)
+		}
+	}))
+	defer daemon.Close()
+	t.Setenv("DOCKER_HOST", daemon.URL)
+	t.Setenv("DOCKER_API_VERSION", "")
+	t.Setenv("DOCKER_TLS_VERIFY", "")
+	t.Setenv("DOCKER_CERT_PATH", "")
+	dk, err := docker.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dk.Close()
+	c, base, db := apiServerWith(t, func(s *Server) { s.Docker = dk })
+	if _, err := db.CreateUser("root", "root-pass-1", store.RoleAdmin); err != nil {
+		t.Fatal(err)
+	}
+	if status, _ := send(t, c, "POST", base+"/api/v1/auth/login", "application/json", `{"username":"root","password":"root-pass-1"}`); status != 200 {
+		t.Fatal("sign in")
+	}
+	if status, body := send(t, c, "POST", base+"/api/v1/stacks/shop", "application/json", `{"compose":"services: {}"}`); status != http.StatusConflict {
+		t.Fatalf("create over external stack: %d %s", status, body)
+	}
+}
+
 func TestAPIStackDeployValidatesBeforeDocker(t *testing.T) {
 	c, base, db := apiServer(t)
 	if _, err := db.CreateUser("root", "root-pass-1", store.RoleAdmin); err != nil {
@@ -692,6 +729,12 @@ func TestAPIStackDeployValidatesBeforeDocker(t *testing.T) {
 	}
 	if status, _ := send(t, c, "POST", base+"/api/v1/auth/login", "application/json", `{"username":"root","password":"root-pass-1"}`); status != 200 {
 		t.Fatal("sign in")
+	}
+	if err := db.SaveStack(store.Stack{Name: "saved", Compose: "services: {}"}); err != nil {
+		t.Fatal(err)
+	}
+	if status, body := send(t, c, "POST", base+"/api/v1/stacks/saved", "application/json", `{"compose":"services: {}"}`); status != http.StatusConflict {
+		t.Fatalf("create over saved stack: %d %s", status, body)
 	}
 	for name, tc := range map[string]struct{ path, body string }{
 		"a name that is a flag":  {"/api/v1/stacks/-rf", `{"compose":"services: {}"}`},
