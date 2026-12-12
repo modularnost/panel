@@ -112,7 +112,7 @@ function ExpandedStack({ name }: { name: string }) {
       {sortRows(stack.data.services, (service) => service.name, false).map((service) => (
         <li key={service.id}>
           <div>
-            <Link to={`/services/${service.id}`}>{service.name}</Link>
+            <Link to={`/stacks/${encodeURIComponent(name)}/services/${service.id}`}>{service.name}</Link>
             <div className="muted mono">{service.image}</div>
           </div>
           <span aria-label={`Running replicas: ${service.running} of ${service.desired}`} role="group">

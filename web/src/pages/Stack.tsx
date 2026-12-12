@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router";
 import { api, call, retryableQueryError } from "../api/client";
+import { Breadcrumbs } from "../components/Breadcrumbs";
 import { RefreshWarning } from "../components/RefreshWarning";
 import { atLeast, useMe } from "../auth";
 import { ComposeEditor } from "../components/ComposeEditor";
@@ -63,9 +64,7 @@ export function Stack() {
 
   return (
     <>
-      <p className="muted">
-        <Link to="/stacks">Stacks</Link>
-      </p>
+      <Breadcrumbs section="Stacks" current={s.name} />
       <RefreshWarning error={stack.error} />
       <h1>
         {s.name}{" "}
@@ -112,7 +111,7 @@ export function Stack() {
             {serviceSort.rows(s.services).map((svc) => (
               <tr key={svc.id}>
                 <td>
-                  <Link to={`/services/${svc.id}`}>{svc.name}</Link>
+                  <Link to={`/stacks/${encodeURIComponent(s.name)}/services/${svc.id}`}>{svc.name}</Link>
                 </td>
                 <td className="mono">{svc.image}</td>
                 <td>
