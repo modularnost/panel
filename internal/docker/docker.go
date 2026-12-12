@@ -200,6 +200,11 @@ func (c *Client) service(ctx context.Context, nameOrID string) (swarm.Service, e
 	return res.Service, err
 }
 
+func (c *Client) StackExists(ctx context.Context, name string) (bool, error) {
+	services, err := c.stackServices(ctx, name)
+	return len(services) > 0, err
+}
+
 func (c *Client) stackServices(ctx context.Context, stack string) ([]swarm.Service, error) {
 	f := make(client.Filters).Add("label", stackLabel+"="+stack)
 	res, err := c.api.ServiceList(ctx, client.ServiceListOptions{Filters: f})
