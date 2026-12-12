@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { Button } from "./Button";
-import { Icon } from "./Icon";
 
 type SortValue = string | number | undefined;
 
@@ -29,10 +28,11 @@ export function useTableSort<T extends { name: string }>(columns: Record<string,
         <th className="sort-header" scope="col" aria-sort={active ? (sort.descending ? "descending" : "ascending") : undefined}>
           <Button type="button" variant="text" onClick={() => setSort({ key, descending: active && !sort.descending })}>
             <span>{label}</span>
-            <span className="sort-arrows">
-              <Icon name="arrow_downward" size={16} />
-              <Icon name="arrow_upward" size={16} />
-            </span>
+            <svg className="sort-arrows" aria-hidden="true" width="20" height="20" viewBox="0 0 20 20"
+              fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M6 16V4M2.5 7.5 6 4l3.5 3.5" />
+              <path d="M14 4v12m-3.5-3.5L14 16l3.5-3.5" />
+            </svg>
           </Button>
         </th>
       );
