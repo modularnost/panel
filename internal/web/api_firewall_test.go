@@ -8,8 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"modularnost/internal/agent"
 	"modularnost/internal/docker"
 	"modularnost/internal/firewall"
+	"modularnost/internal/modules"
 	"modularnost/internal/store"
 )
 
@@ -24,7 +26,7 @@ func TestHostOfTakesTheAddressOutOfWhatSwarmReports(t *testing.T) {
 			t.Errorf("hostOf(%q) = %q, %v; want %q", in, got, ok, want)
 		}
 	}
-	for _, bad := range []string{"", "node-1", "10.0.0.1.5", ":2377"} {
+	for _, bad := range []string{"", "node-1", "10.0.0.1.5", ":2377", "[2001:db8::1%eth0]:2377"} {
 		if _, ok := hostOf(bad); ok {
 			t.Errorf("hostOf(%q) was taken for an address", bad)
 		}
@@ -34,7 +36,7 @@ func TestHostOfTakesTheAddressOutOfWhatSwarmReports(t *testing.T) {
 func TestBuildFirewallSpec(t *testing.T) {
 	cfg := FirewallConfig{SSH: []int{2222}}
 	nodes := []docker.Node{{Address: "10.0.0.1:2377"}, {Address: "10.0.0.2"}, {Address: ""}}
-	spec := buildFirewallSpec(cfg, nodes, []string{"10.0.0.9"}, []store.FirewallPort{{Port: 10050, Proto: "tcp"}})
+	spec := buildFirewallSpec(cfg, nodes, []string{"10.0.0.9", "2001:db8::1%eth0"}, []store.FirewallPort{{Port: 10050, Proto: "tcp"}})
 
 	if err := spec.Validate(); err != nil {
 		t.Fatal(err)
@@ -79,9 +81,18 @@ func TestFirewallStatesGoStale(t *testing.T) {
 	st := f.by["n1"]
 	st.At = time.Now().Add(-2 * staleAfter)
 	f.by["n1"] = st
+	f.by["removed"] = st
+	f.lastPrune = st.At
 	f.mu.Unlock()
 	if state, detail := f.state("n1"); state != "unknown" || detail != "" {
 		t.Errorf("stale report gave state %q and IPv6 error %q", state, detail)
+	}
+	f.set(firewall.Status{Node: "n3", OK: true})
+	if _, ok := f.by["removed"]; ok {
+		t.Error("still storing reports from nodes that stopped responding")
+	}
+	if state, _ := f.state("n2"); state != "failed" {
+		t.Error("lost a current report")
 	}
 }
 
@@ -145,7 +156,12 @@ func TestFirewallEndpointsNeedTheNodeToken(t *testing.T) {
 		resp.Body.Close()
 		return resp.StatusCode
 	}
-	for name, tok := range map[string]string{"no token": "", "a token of the agents": "wrong", "the module secret itself": "sekrit"} {
+	reg := modules.NewRegistry(nil, "sekrit", nil)
+	for name, tok := range map[string]string{
+		"no token": "", "wrong token": "wrong", "the module secret itself": "sekrit",
+		"agent": agent.Token("sekrit"), "firewall module": reg.Token("firewall"),
+		"agent module": reg.Token("agent"), "metrics module": reg.Token("metrics"),
+	} {
 		if got := call("GET", "/internal/firewall", tok, ""); got != 401 {
 			t.Errorf("%s: GET %d", name, got)
 		}
@@ -189,6 +205,15 @@ func TestFirewallPeersAreForAdminsAndMustBeAddresses(t *testing.T) {
 	}
 	if status, _ := send(t, c, "GET", base+"/api/v1/firewall/peers", "", ""); status != 403 {
 		t.Errorf("a viewer read them: %d", status)
+	}
+	if _, err := db.CreateUser("root", "root-pass-1", store.RoleAdmin); err != nil {
+		t.Fatal(err)
+	}
+	if status, _ := send(t, c, "POST", base+"/api/v1/auth/login", j, `{"username":"root","password":"root-pass-1"}`); status != 200 {
+		t.Fatal("login")
+	}
+	if status, _ := send(t, c, "POST", base+"/api/v1/firewall/peers", j, `{"address":"2001:db8::1%eth0"}`); status != 422 {
+		t.Errorf("a peer with a node-local zone returned %d", status)
 	}
 	if peers, _ := db.FirewallPeers(); len(peers) != 0 {
 		t.Errorf("%v", peers)

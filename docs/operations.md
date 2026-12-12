@@ -42,6 +42,8 @@ The panel blocks pausing or draining an active manager when there is no other re
 
 Docker has no cluster-wide stats API. A manager’s socket sees only its own containers, so the panel image also runs as a `global` agent service. The panel finds replicas through `tasks.<agent service>` and combines their reports. Agent endpoints for stats and local Docker operations stay on the overlay network. The panel warns when some nodes did not report.
 
+The panel runs up to 16 concurrent stats requests across all services. Each agent can return up to 8 MiB and 32,768 rows per request. Nodes that miss the collection deadline or return oversized data appear as partial results.
+
 [stack.yml](../stack.yml) includes the agent. Set a fixed `PANEL_MODULE_SECRET` on the panel and set `PANEL_AGENT_SERVICE` to the agent service name. The installer gives agents `PANEL_AGENT_PUBLIC_KEY` to verify signed requests and `PANEL_AGENT_PROBE_KEY` to decrypt registry probes. For a manual deployment, run the same panel image in `PANEL_MODE=node-credentials` and pass the panel’s master secret on stdin. Set the two agent variables from its output and remove `PANEL_MODULE_SECRET` from the agent service. With the supplied manual stack, agents use the same fixed secret as the panel and authenticate with legacy tokens.
 
 On a single node, you can leave `PANEL_AGENT_SERVICE` unset and the panel reads the local socket. See the [resource sizing guide](resource-tuning.md).
@@ -93,7 +95,9 @@ Open **Deploys** for recent deploys recorded by the panel, or open a service’s
 
 From the service overview, **Redeploy** refreshes the image from the registry and asks Swarm to replace tasks. In **Stacks**, you can deploy and edit saved Compose files, redeploy them, and see the latest deployment recorded by the panel alongside the latest Swarm service update.
 
-The service’s **Logs** tab streams logs over SSE. You can filter by replica or pause the stream. Lines from different replicas show their slot, such as `[1]` or `[2]`. Lines longer than 1 MiB end with `[line truncated]` and the stream continues with the next line.
+The service’s **Logs** tab streams logs over SSE. You can filter by replica. Lines from different replicas show their slot, such as `[1]` or `[2]`. Lines longer than 1 MiB end with `[line truncated]` and the stream continues with the next line.
+
+The browser retains up to 5,000 recent log lines and 2,000,000 characters per open log view. Pausing freezes the displayed text while new messages replace the oldest buffered lines.
 
 ### Editing Compose
 
@@ -154,6 +158,8 @@ Allow a discovery refresh, then open **Modules → Installed**. If the module is
 ### Firewall status unknown
 
 In **Nodes**, **unknown** means the panel has received no firewall report for the node in the last three minutes. That can be expected when the panel firewall is disabled or was never installed. If it should be running, check the firewall service’s task and logs for that node, and check that its configured `PANEL_CORE_URL` is reachable from the node. A stopped firewall service can leave its last rules in the kernel.
+
+Set `PANEL_CORE_URL` to the final panel URL. The firewall and node agent clients refuse redirects on authenticated requests. When adding a peer, use an IP address without a local interface suffix such as `%eth0`.
 
 ### Deploy failed
 

@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os/exec"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func lines(s string) []string { return strings.Split(strings.TrimSpace(s), "\n") }
@@ -187,6 +189,7 @@ func TestValidateRefusesWhatIsNotAPortOrAnAddress(t *testing.T) {
 		"a protocol that is a rule": {Allow: []Port{{80, "tcp -j ACCEPT"}}},
 		"a peer that is a rule":     {Peers: []string{"1.2.3.4 -j ACCEPT"}},
 		"a peer that is a name":     {Peers: []string{"example.com"}},
+		"a node-local zone":         {Peers: []string{"2001:db8::1%eth0"}},
 	} {
 		if err := s.Validate(); err == nil {
 			t.Errorf("%s was accepted", name)
@@ -194,6 +197,28 @@ func TestValidateRefusesWhatIsNotAPortOrAnAddress(t *testing.T) {
 	}
 	if err := (Spec{SSH: []int{22}, Allow: []Port{{53, "udp"}}, Peers: []string{"10.0.0.1", "fe80::1"}}).Validate(); err != nil {
 		t.Errorf("a plain spec: %v", err)
+	}
+}
+
+func TestFirewallStopsAtRedirects(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/internal/firewall":
+			http.Redirect(w, r, "/other", http.StatusTemporaryRedirect)
+		case "/internal/firewall/applied":
+			w.WriteHeader(http.StatusNoContent)
+			cancel()
+		default:
+			t.Error("followed a redirect with the firewall credentials")
+			w.WriteHeader(http.StatusForbidden)
+		}
+	}))
+	defer server.Close()
+	Run(ctx, server.URL, "secret", "node", time.Hour)
+	if ctx.Err() != context.Canceled {
+		t.Fatal("no failure report")
 	}
 }
 

@@ -9,6 +9,7 @@ import (
 	"crypto/ed25519"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -18,6 +19,12 @@ import (
 
 	"modularnost/internal/docker"
 	"modularnost/internal/nodecred"
+)
+
+const (
+	maxAgentResponse = 8 << 20
+	maxAgentRows     = 32 << 10
+	maxStatsRequests = 16
 )
 
 func Token(secret string) string {
@@ -63,6 +70,7 @@ type Collector struct {
 	local       localStatsReader
 	lookupHost  func(context.Context, string) ([]string, error)
 	http        *http.Client
+	statsSlots  chan struct{}
 	samplesMu   sync.Mutex
 	samples     map[string]*statsSample
 	collecting  int
@@ -81,7 +89,13 @@ func NewCollector(service, port, secret string, local *docker.Client) *Collector
 		legacyToken: Token(secret),
 		probeCipher: registryProbeCipher(nodecred.AgentProbeKey(secret)),
 		lookupHost:  net.DefaultResolver.LookupHost,
-		http:        &http.Client{Timeout: 10 * time.Second},
+		statsSlots:  make(chan struct{}, maxStatsRequests),
+		http: &http.Client{
+			Timeout: 10 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		},
 	}
 }
 
@@ -114,10 +128,18 @@ func (c *Collector) collect(ctx context.Context, service string) ([]docker.TaskS
 		wg  sync.WaitGroup
 		out []docker.TaskStats
 	)
-	for _, addr := range addrs {
-		wg.Add(1)
-		go func(addr string) {
-			defer wg.Done()
+	pending := addrs
+schedule:
+	for len(pending) > 0 && ctx.Err() == nil {
+		select {
+		case c.statsSlots <- struct{}{}:
+		case <-ctx.Done():
+			break schedule
+		}
+		addr := pending[0]
+		pending = pending[1:]
+		wg.Go(func() {
+			defer func() { <-c.statsSlots }()
 			stats, err := c.fetch(ctx, addr, service)
 			mu.Lock()
 			defer mu.Unlock()
@@ -128,9 +150,12 @@ func (c *Collector) collect(ctx context.Context, service string) ([]docker.TaskS
 				return
 			}
 			out = append(out, stats...)
-		}(addr)
+		})
 	}
 	wg.Wait()
+	for _, addr := range pending {
+		out = append(out, docker.TaskStats{Node: addr, Err: "could not load metrics", Partial: true})
+	}
 	docker.SortStats(out)
 	return out, nil
 }
@@ -169,6 +194,41 @@ func (c *Collector) fetch(ctx context.Context, addr, service string) ([]docker.T
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("agent: %s", resp.Status)
 	}
+	if resp.ContentLength > maxAgentResponse {
+		return nil, fmt.Errorf("agent stats exceed %d bytes", maxAgentResponse)
+	}
+	return decodeStats(resp.Body)
+}
+
+func decodeStats(body io.Reader) ([]docker.TaskStats, error) {
+	input := &io.LimitedReader{R: body, N: maxAgentResponse + 1}
+	dec := json.NewDecoder(input)
+	first, err := dec.Token()
+	if err != nil {
+		return nil, fmt.Errorf("read agent stats: %w", err)
+	}
 	var stats []docker.TaskStats
-	return stats, json.NewDecoder(resp.Body).Decode(&stats)
+	switch first {
+	case nil: // An empty node can return null.
+	case json.Delim('['):
+		for dec.More() {
+			if len(stats) >= maxAgentRows {
+				return nil, fmt.Errorf("agent stats exceed %d rows", maxAgentRows)
+			}
+			var row docker.TaskStats
+			if err := dec.Decode(&row); err != nil {
+				return nil, fmt.Errorf("read agent stats row: %w", err)
+			}
+			stats = append(stats, row)
+		}
+		if _, err := dec.Token(); err != nil {
+			return nil, fmt.Errorf("read end of agent stats: %w", err)
+		}
+	default:
+		return nil, fmt.Errorf("expected an array of agent stats")
+	}
+	if _, err := dec.Token(); err != io.EOF || input.N == 0 {
+		return nil, fmt.Errorf("invalid or oversized agent stats response")
+	}
+	return stats, nil
 }

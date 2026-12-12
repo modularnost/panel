@@ -97,7 +97,7 @@ func (c *Collector) nodeRequest(ctx context.Context, httpClient *http.Client, ad
 	defer resp.Body.Close()
 	switch resp.StatusCode {
 	case http.StatusOK:
-		return json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(output)
+		return json.NewDecoder(io.LimitReader(resp.Body, maxAgentResponse)).Decode(output)
 	case http.StatusNoContent:
 		return nil
 	case http.StatusNotFound:

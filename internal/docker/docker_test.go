@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"testing/iotest"
+	"testing/synctest"
 	"time"
 
 	"github.com/moby/moby/api/pkg/stdcopy"
@@ -77,6 +78,35 @@ func TestStatsLimitsContainerStreams(t *testing.T) {
 	}
 	if got := peak.Load(); got < 2 || got > maxContainerStatsStreams {
 		t.Fatalf("peak concurrent streams = %d, want between 2 and %d", got, maxContainerStatsStreams)
+	}
+}
+
+func TestStatsCancellation(t *testing.T) {
+	for _, containers := range []int{1, 2 * maxContainerStatsStreams} {
+		t.Run(strconv.Itoa(containers), func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			var started atomic.Int32
+			limit := int32(min(containers, maxContainerStatsStreams))
+			c := clientWithTestTransport(t, func(r *http.Request) (*http.Response, error) {
+				if strings.HasSuffix(r.URL.Path, "/containers/json") {
+					body := "[" + strings.Repeat(`{"Id":"id"},`, containers-1) + `{"Id":"id"}]`
+					return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+				}
+				if started.Add(1) == limit {
+					cancel()
+				}
+				<-r.Context().Done()
+				return nil, r.Context().Err()
+			})
+			rows, err := c.Stats(ctx, "")
+			if !errors.Is(err, context.Canceled) || len(rows) != 0 {
+				t.Errorf("cancelled Stats returned %d rows, err = %v", len(rows), err)
+			}
+			if started.Load() != limit || len(containerStatsSlots) != 0 {
+				t.Errorf("started %d streams, %d slots still in use", started.Load(), len(containerStatsSlots))
+			}
+		})
 	}
 }
 
@@ -219,6 +249,28 @@ func TestWithSlot(t *testing.T) {
 	}
 }
 
+func TestLogsCancelWithBlockedWriter(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var stream bytes.Buffer
+		writeLogFrame(&stream, stdcopy.Stdout, strings.Repeat("line\n", 30000))
+		c := logTestClient(t, &stream)
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		events, err := c.Logs(ctx, "service", "task", 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if len(events) != cap(events) {
+			t.Fatal("expected blocked log delivery")
+		}
+		cancel()
+		synctest.Wait()
+		for range events {
+		}
+	})
+}
+
 func TestLogsTruncatesLongLines(t *testing.T) {
 	const limit = 1 << 20
 	prefix := strings.Repeat("x", limit)
@@ -298,19 +350,23 @@ func writeLogFrame(stream *bytes.Buffer, kind stdcopy.StdType, line string) {
 	stream.WriteString(line)
 }
 
-type logTestTransport func(*http.Request) (*http.Response, error)
+type dockerTestTransport func(*http.Request) (*http.Response, error)
 
-func (f logTestTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+func (f dockerTestTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func logTestClient(t *testing.T, body io.Reader) *Client {
 	t.Helper()
-	transport := logTestTransport(func(r *http.Request) (*http.Response, error) {
+	return clientWithTestTransport(t, func(r *http.Request) (*http.Response, error) {
 		if !strings.HasSuffix(r.URL.Path, "/tasks/task/logs") {
 			t.Errorf("unexpected Docker request: %s", r.URL.Path)
 			return &http.Response{StatusCode: http.StatusNotFound, Body: http.NoBody}, nil
 		}
 		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(body)}, nil
 	})
+}
+
+func clientWithTestTransport(t *testing.T, transport dockerTestTransport) *Client {
+	t.Helper()
 	api, err := client.New(client.WithAPIVersion(client.MaxAPIVersion), client.WithHTTPClient(&http.Client{Transport: transport}))
 	if err != nil {
 		t.Fatal(err)
