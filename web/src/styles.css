@@ -468,46 +468,73 @@ pre {
   line-height: 0;
 }
 
-.sort-header > .btn,
-.sort-arrows,
-.stack-name,
-.stack-name > .btn {
-  display: inline-flex;
-  align-items: center;
+.sort-header {
+  padding: 0;
 }
 
 .sort-header > .btn {
+  display: flex;
+  align-items: center;
   gap: 4px;
-  margin-inline-start: -12px;
+  width: 100%;
+  height: 100%;
+  min-height: 48px;
+  padding: 0 16px;
   line-height: normal;
+}
+
+.sort-header > .btn:not(:hover, :focus-visible) {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.sort-header > .btn:is(:hover, :active, :focus-visible) {
+  box-shadow: none;
+  border-radius: 4px;
+  outline-offset: -2px;
 }
 
 .sort-arrows {
   flex: none;
 }
 
-.sort-arrows > .icon {
-  opacity: 0.5;
+.sort-arrows path {
+  opacity: .5;
 }
 
-.sort-header[aria-sort="descending"] .sort-arrows > .icon:first-child,
-.sort-header[aria-sort="ascending"] .sort-arrows > .icon:last-child {
+.sort-header > .btn:is(:hover, :focus-visible) path {
+  opacity: .75;
+}
+
+.sort-header[aria-sort="ascending"] .sort-arrows path:first-child,
+.sort-header[aria-sort="descending"] .sort-arrows path:last-child {
+  color: var(--md-sys-color-primary);
   opacity: 1;
 }
 
+.stack-name,
+.stack-name > .btn {
+  display: flex;
+  align-items: center;
+}
+
 .stack-name {
-  gap: 4px;
+  gap: 5px;
+  margin: -6px 0 -6px -12px;
 }
 
 .stack-name > .btn {
   flex: none;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 44px;
+  height: 44px;
 }
 
 .stack-name > a {
-  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.stacks-table a:not(:hover, :focus-visible) {
+  text-decoration: none;
 }
 
 .stack-name > [aria-expanded="true"] > .icon,
@@ -519,25 +546,99 @@ pre {
   container-type: inline-size;
 }
 
-.stack-services {
-  box-sizing: border-box;
-  max-inline-size: min(32rem, calc(100cqi - 32px));
-  margin: 0;
-  padding-inline-start: 36px;
-  list-style: none;
-}
-
-.stack-services > li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding-block: 4px;
+.stacks-table {
+  table-layout: fixed;
   overflow-wrap: anywhere;
 }
 
-.stack-services > li > span {
-  flex: none;
+.stacks-table th:nth-child(2) { width: 16%; }
+.stacks-table th:nth-child(3) { width: 20%; }
+.stacks-table th:nth-child(4) { width: 26%; }
+
+.stack-tooltip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  max-width: min(17rem, 100vw - 16px);
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--md-sys-color-on-surface);
+  color: var(--md-sys-color-surface);
+  font: var(--md-sys-typescale-body-small);
+}
+
+.stack-unknown {
+  font: var(--md-sys-typescale-body-medium);
+  color: color-mix(in srgb, var(--md-sys-color-on-surface-variant) 85%, transparent);
+}
+
+.stack-hint {
+  border: 0;
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  text-align: start;
+  padding: 8px 0;
+  cursor: help;
+  margin-block: -4px;
+  font: var(--md-sys-typescale-body-medium);
+}
+
+.stack-hint:is(:hover, :focus-visible) {
+  text-decoration: underline dotted;
+  text-underline-offset: 4px;
+  text-decoration-color: var(--md-sys-color-outline);
+}
+
+.stacks-table tbody tr:last-child td,
+.stacks-table tr:has(+ .stack-child) td {
+  border-bottom: none;
+}
+
+.stack-child td:first-child {
+  --branch-left: 26px;
+  position: relative;
+  padding-inline-start: 53px;
+}
+
+.stack-child td:first-child::before,
+.stack-child:not(.last) td:first-child::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 var(--branch-left);
+  border-inline-start: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.stack-child td:first-child::before {
+  width: 16px;
+  height: 23px;
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+  border-end-start-radius: 9px;
+}
+
+.stack-child .mono {
+  font-family: var(--mono);
+  margin-top: 2px;
+}
+
+@container (width < 560px) {
+  .stacks-table td, .stacks-table th, .stacks-table .sort-header > .btn {
+    padding-inline: 5px;
+  }
+
+  .stacks-table .sort-header { padding: 0; }
+  .stacks-table .sort-header > .btn { white-space: normal; text-align: start; gap: 1px; }
+  .stacks-table th:nth-child(2) { width: 60px; }
+  .stacks-table th:nth-child(3) { width: 88px; }
+  .stacks-table th:nth-child(4) { width: 23%; }
+  .stack-name { column-gap: 2px; margin-inline-start: -8px; }
+  .stack-name > .btn { width: 36px; }
+  .stack-child td:first-child { --branch-left: 15px; padding-inline-start: 28px; }
+  .stack-child td:first-child::before { width: 9px; }
+}
+
+@container (width < 340px) {
+  .stacks-table { min-width: 340px; }
 }
 
 .btn:disabled {
