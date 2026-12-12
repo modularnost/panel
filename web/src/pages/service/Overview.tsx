@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { api, call } from "../../api/client";
 import { atLeast, useMe } from "../../auth";
 import { formatBytes, memoryUse, shortDigest } from "../../format";
@@ -12,6 +12,7 @@ import { ActivityTime } from "../../components/ActivityTime";
 
 export function Overview() {
   const s = useService();
+  const { stack } = useParams();
   const me = useMe();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -35,7 +36,7 @@ export function Overview() {
     mutationFn: () => call(api.deleteService(s.id)),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["services"] });
-      navigate("/services", { replace: true });
+      navigate(stack && s.stack ? `/stacks/${encodeURIComponent(s.stack)}` : "/services", { replace: true });
     },
   });
 
@@ -53,7 +54,7 @@ export function Overview() {
     <>
       <dl className="facts">
         <dt>Stack</dt>
-        <dd>{s.stack || "none"}</dd>
+        <dd>{s.stack ? <Link to={`/stacks/${encodeURIComponent(s.stack)}`}>{s.stack}</Link> : "none"}</dd>
         <dt>Image</dt>
         <dd className="mono">{s.image}</dd>
         <dt>Digest</dt>

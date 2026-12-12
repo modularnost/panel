@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, matchPath, Outlet, useLocation, useOutletContext, useParams } from "react-router";
+import { matchPath, Outlet, useLocation, useOutletContext, useParams } from "react-router";
 import { api, call, retryableQueryError } from "../../api/client";
+import { Breadcrumbs } from "../../components/Breadcrumbs";
 import { RefreshWarning } from "../../components/RefreshWarning";
 import type { Service } from "../../api/generated";
 import { atLeast, useMe } from "../../auth";
@@ -15,7 +16,7 @@ export function useService() {
 }
 
 export function ServiceLayout() {
-  const { id = "" } = useParams();
+  const { id = "", stack } = useParams();
   const { pathname } = useLocation();
   const me = useMe();
   const admin = atLeast(me.data?.role, "admin");
@@ -43,13 +44,11 @@ export function ServiceLayout() {
   for (const { module, contribution } of serviceTabs(modules.data, me.data?.role, s)) {
     more.push({ title: contribution.title, to: `module/${module}${contribution.path}`, icon: "extension" });
   }
-  const active = more.find((entry) => matchPath(`/services/:id/${entry.to}`, pathname));
+  const active = more.find((entry) => matchPath(`${stack ? "/stacks/:stack" : ""}/services/:id/${entry.to}`, pathname));
 
   return (
     <>
-      <p className="muted">
-        <Link to="/services">Services</Link>
-      </p>
+      <Breadcrumbs section="Services" stack={stack ? s.stack : undefined} current={s.name} />
       <RefreshWarning error={service.error} />
       <h1>
         {s.name}{" "}

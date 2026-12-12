@@ -150,16 +150,18 @@ export function App() {
         <Route element={<Shell />}>
           <Route index element={<Dashboard />} />
           <Route path="services" element={<Services />} />
-          <Route path="services/:id" element={<ServiceLayout />}>
-            <Route index element={<Overview />} />
-            <Route path="logs" element={<Logs />} />
-            <Route path="deploys" element={<ServiceDeploys />} />
-            <Route path="networks" element={<ServiceNetworks />} />
-            <Route path="volumes" element={<ServiceVolumes />} />
-            <Route path="traefik" element={<Traefik />} />
-            <Route path="webhooks" element={<ServiceWebhooks />} />
-            <Route path="module/:name/*" element={<ModuleTab />} />
-          </Route>
+          {["services/:id", "stacks/:stack/services/:id"].map((path) => (
+            <Route key={path} path={path} element={<ServiceLayout />}>
+              <Route index element={<Overview />} />
+              <Route path="logs" element={<Logs />} />
+              <Route path="deploys" element={<ServiceDeploys />} />
+              <Route path="networks" element={<ServiceNetworks />} />
+              <Route path="volumes" element={<ServiceVolumes />} />
+              <Route path="traefik" element={<Traefik />} />
+              <Route path="webhooks" element={<ServiceWebhooks />} />
+              <Route path="module/:name/*" element={<ModuleTab />} />
+            </Route>
+          ))}
           <Route path="stacks" element={<Stacks />} />
           <Route path="stacks/new" element={<StackNew />} />
           <Route path="stacks/:name" element={<Stack />} />
