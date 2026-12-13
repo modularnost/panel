@@ -37,7 +37,6 @@ export function Networks() {
   const driver = params.get("driver") ?? "";
   const node = params.get("node") ?? "";
   const system = params.get("system") === "1";
-  const [expanded, setExpanded] = useState("");
   function filter(key: string, value: string) {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value);
@@ -52,6 +51,7 @@ export function Networks() {
   const sort = useTableSort<(typeof inventory)[number]>({
     name: (n) => n.name,
     scope: (n) => n.nodeID ? `Local ${n.location}` : "Swarm",
+    services: (n) => n.nodeID ? undefined : n.services.length,
     subnets: (n) => n.subnets[0]?.subnet,
   });
   const query = search.trim().toLowerCase();
@@ -94,51 +94,31 @@ export function Networks() {
       {nodes.data?.some((n) => !n.available) && <p role="status">Local networks unavailable on {nodes.data.filter((n) => !n.available).map((n) => n.name).join(", ")}.</p>}
       {networks.isError && <p className="error" role="alert">{networks.error.message}</p>}
       {rows.length ? (
-        <Table className="network-inventory" scrollLabel="Networks">
+        <Table className="inventory-table network-list" scrollLabel="Networks">
           <thead><tr>
             {sort.header("name", "Network")}
             {sort.header("scope", "Scope")}
             {sort.header("subnets", "Subnets")}
+            {sort.header("services", "Services")}
           </tr></thead>
           <tbody>{rows.map((n) => {
             const path = networkPath(n.id, n.nodeID);
-            const open = expanded === path;
             const kind = networkKind(n);
+            const subnets = n.subnets.map((s) => <div key={s.subnet}>{s.subnet}</div>);
             return (
-              <Fragment key={path}>
-                <tr>
-                  <th scope="row">
-                    <div className="network-name">
-                      {n.services.length > 0 && (
-                        <Button variant="icon" aria-expanded={open} aria-label={`Services in ${n.name} on ${n.location}`}
-                          onClick={() => setExpanded(open ? "" : path)}>
-                          <Icon name="chevron_right" size={18} />
-                        </Button>
-                      )}
-                      <div>
-                        <Link to={{ pathname: path, search: params.toString() }} aria-label={`${n.name} on ${n.location}`}>{n.name}</Link>
-                        {n.services.length > 0 && <span className="muted"> ({n.services.length})</span>}
-                        <div className="network-driver muted">
-                          {n.driver}{kind && <Chip>{kind}</Chip>}
-                          {n.stack && <span>Stack {stackLink(n.stack)}</span>}
-                        </div>
-                      </div>
-                    </div>
-                  </th>
-                  <td>{n.nodeID ? <>Local<div className="muted">{n.location}</div></> : "Swarm"}</td>
-                  <td className="mono">{n.subnets.length ? n.subnets.map((s) => <div key={s.subnet}>{s.subnet}</div>) : "—"}</td>
-                </tr>
-                {open && n.services.map((service, i) => (
-                  <tr key={service.id} className={i === n.services.length - 1 ? "stack-child last" : "stack-child"}>
-                    <td colSpan={3}>
-                      <Link to={`/services/${service.id}/networks`}>{service.name}</Link>
-                      {service.stack && service.stack !== n.stack && (
-                        <div className="muted">Stack {stackLink(service.stack)}</div>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </Fragment>
+              <tr key={path}>
+                <th scope="row">
+                  <Link to={{ pathname: path, search: params.toString() }} aria-label={`${n.name} on ${n.location}`}>{n.name}</Link>
+                  <div className="network-driver muted">
+                    {n.driver}{kind && <Chip>{kind}</Chip>}
+                    {n.stack && <span>Stack {stackLink(n.stack)}</span>}
+                  </div>
+                  <div className="compact-subnets mono">{subnets}</div>
+                </th>
+                <td>{n.nodeID ? <>Local<div className="muted">{n.location}</div></> : "Swarm"}</td>
+                <td className="mono">{subnets.length ? subnets : "—"}</td>
+                <td>{n.nodeID ? <span className="muted" title="Service counts are only available for Swarm networks">—</span> : n.services.length}</td>
+              </tr>
             );
           })}</tbody>
         </Table>

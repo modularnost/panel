@@ -20,11 +20,11 @@ const volumesFixture: Volume[] = [
   { name: "scratch", driver: "local", node: "node2", services: [] },
 ];
 
-test("volumes view renders name, driver, node, consumers, delete block reason, and create dialog", () => {
+test("volumes view renders name, driver, node, service links, filters, and create dialog", () => {
   const html = renderToStaticMarkup(
     <MemoryRouter>
       <VolumesView
-        volumes={volumesFixture}
+        volumes={[...volumesFixture, { ...volumesFixture[0], name: "shared", services: ["app_db", "node_exporter", "third", "fourth"] }]}
         nodes={nodesFixture}
         services={servicesFixture}
         unavailableNodes={["swarm-w2"]}
@@ -43,7 +43,7 @@ test("volumes view renders name, driver, node, consumers, delete block reason, a
         onCreateName={() => {}}
         creating={false}
         onCreate={() => {}}
-        onDelete={() => {}}
+        usage="" onUsage={() => {}} retry={() => {}} retrying={false}
       />
     </MemoryRouter>,
   );
@@ -53,7 +53,13 @@ test("volumes view renders name, driver, node, consumers, delete block reason, a
   expect(html).toContain("swarm-mgr");
   expect(html).toContain("swarm-w1");
   expect(html).toContain('href="/services/svc-db"');
-  expect(html).toContain("In use by app_db");
+  expect(html).toContain('href="/services/svc-global"');
+  const more = html.match(/<a [^>]*>\+2<\/a>/)?.[0];
+  expect(more).toContain('href="/volumes/node1/shared"');
+  expect(more).toContain('aria-label="Show 2 more services using shared on swarm-mgr"');
+  expect(html).not.toContain("third");
+  expect(html).toContain("No services");
+  expect(html).not.toContain("Delete");
   expect(html).toContain("Local volumes unavailable on swarm-w2.");
   expect(html).toContain("<md-dialog");
   expect(html).toContain("Create volume");
@@ -63,6 +69,8 @@ test("filterVolumes filters by node and consumer name", () => {
   const names = new Map(nodesFixture.map((n) => [n.id, n.hostname]));
   expect(filterVolumes(volumesFixture, "node2", "", names).map((v) => v.name)).toEqual(["scratch"]);
   expect(filterVolumes(volumesFixture, "", "app_db", names).map((v) => v.name)).toEqual(["db_data"]);
+  expect(filterVolumes(volumesFixture, "", "", names, "none")).toEqual([volumesFixture[1]]);
+  expect(filterVolumes(volumesFixture, "node1", "db", names, "attached")).toEqual([volumesFixture[0]]);
   expect(deleteBlockReason(volumesFixture[1])).toBeUndefined();
 });
 
