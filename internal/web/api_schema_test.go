@@ -115,6 +115,8 @@ func TestSchemasMatchResponseTypes(t *testing.T) {
 		"CatalogSecretInput":          catalogSecretInput{},
 		"ResourceCreatedOutputBody":   resourceCreatedOutput{}.Body,
 		"ResourceAttachmentInputBody": resourceAttachmentInput{}.Body,
+		"VolumeMount":                 docker.VolumeMount{},
+		"ExpectedMount":               docker.ExpectedMount{},
 		"Volume":                      docker.Volume{},
 		"ServiceVolume":               docker.ServiceVolume{},
 		"CatalogVolumeSelection":      catalogVolumeSelection{},

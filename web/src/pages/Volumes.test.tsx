@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { expect, test } from "vitest";
 import type { Node, Service, Volume } from "../api/generated";
-import { VolumeDetailView, deleteBlockReason } from "./VolumeDetail";
+import { VolumeDetailView, eligibleServices, deleteBlockReason, volumePathError } from "./VolumeDetail";
 import { VolumesView, filterVolumes } from "./Volumes";
 
 const nodesFixture: Node[] = [
@@ -78,19 +78,12 @@ test("volume detail excludes global services from attach options and blocks in-u
   const html = renderToStaticMarkup(
     <MemoryRouter>
       <VolumeDetailView
-        volume={volumesFixture[0]}
+        volume={{ ...volumesFixture[0], mounts: [
+          { id: "svc-db", service: "app_db", stack: "app", target: "/data", read_only: false },
+          { id: "svc-db", service: "app_db", stack: "app", target: "/backup", read_only: true },
+        ] }}
         nodeHostname="swarm-mgr"
-        services={servicesFixture}
         admin
-        loading={false}
-        serviceID=""
-        onServiceID={() => {}}
-        target=""
-        onTarget={() => {}}
-        readOnly={false}
-        onReadOnly={() => {}}
-        attaching={false}
-        onAttach={() => {}}
         deleting={false}
         onDelete={() => {}}
       />
@@ -98,6 +91,37 @@ test("volume detail excludes global services from attach options and blocks in-u
   );
 
   expect(html).toContain("app_db");
-  expect(html).not.toContain("node_exporter");
+  expect(eligibleServices(servicesFixture)).toEqual([servicesFixture[0]]);
+  expect(html).toContain("/services/svc-db/volumes");
+  expect(html).toContain("/stacks/app");
+  expect(html).toContain("/backup");
+  expect(html).toContain("Read-only");
+  expect(html).toContain("Read-write");
+  expect(html).not.toContain("Container path*");
   expect(html).toContain("In use by app_db. Remove or update those services before deleting.");
+});
+
+test("volume detail hides admin actions and promotes the stack label", () => {
+  const html = renderToStaticMarkup(
+    <MemoryRouter>
+      <VolumeDetailView
+        volume={{ ...volumesFixture[1], labels: { "com.docker.stack.namespace": "demo", owner: "ops" } }}
+        nodeHostname="swarm-w1" admin={false} deleting={false} onDelete={() => {}}
+      />
+    </MemoryRouter>,
+  );
+  expect(html).toContain("/stacks/demo");
+  expect(html).toContain("ops");
+  expect(html).not.toContain("com.docker.stack.namespace");
+  expect(html).not.toContain("Delete volume");
+  expect(html).not.toContain("Attach to service");
+  expect(html).toContain("No Swarm services");
+});
+
+test("mount path guidance covers invalid paths without rejecting hidden directories", () => {
+  for (const target of ["/", "data", "/data/", "/data//db", "/../db", "/a:b", "/./db", "/a\\b", "/" + "a".repeat(4096)]) {
+    expect(volumePathError(target)).toBeTruthy();
+  }
+  expect(volumePathError("/data/.cache")).toBeUndefined();
+  expect(volumePathError("")).toBeUndefined();
 });

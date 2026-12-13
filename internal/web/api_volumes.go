@@ -29,10 +29,11 @@ type volumePath struct {
 type serviceVolumeInput struct {
 	ID   string `path:"id"`
 	Body struct {
-		Node     string `json:"node" pattern:"^[a-z0-9]+$" maxLength:"64"`
-		Name     string `json:"name" pattern:"^[a-zA-Z0-9][a-zA-Z0-9_.-]*$" maxLength:"63"`
-		Target   string `json:"target" maxLength:"4096"`
-		ReadOnly bool   `json:"read_only,omitempty"`
+		Node     string                `json:"node" pattern:"^[a-z0-9]+$" maxLength:"64"`
+		Name     string                `json:"name" pattern:"^[a-zA-Z0-9][a-zA-Z0-9_.-]*$" maxLength:"63"`
+		Target   string                `json:"target" maxLength:"4096"`
+		Expected *docker.ExpectedMount `json:"expected,omitempty"`
+		ReadOnly bool                  `json:"read_only,omitempty"`
 	}
 }
 
@@ -53,7 +54,7 @@ func volumeProblem(err error) error {
 	case errdefs.IsConflict(err), errdefs.IsFailedPrecondition(err), errors.Is(err, docker.ErrNetworkConflict):
 		return problem(http.StatusConflict, "volume_conflict", "the volume is in use or the service placement or mount conflicts")
 	case errdefs.IsInvalidArgument(err), errors.Is(err, docker.ErrInvalidNetwork):
-		return problem(http.StatusUnprocessableEntity, "invalid_input", "use a local volume and an absolute container path on a standalone service")
+		return problem(http.StatusUnprocessableEntity, "invalid_input", "use a local volume and an absolute container path on a non-global service")
 	default:
 		return backendProblem(http.StatusBadGateway, "docker_error", err)
 	}
@@ -86,9 +87,14 @@ func (s *Server) nodeVolume(ctx context.Context, node, name string, create bool)
 	return volume, err
 }
 
-func setVolumeAttachments(v *docker.Volume, node string, attachments map[string][]string) {
+func setVolumeAttachments(v *docker.Volume, node string, attachments map[string][]docker.VolumeMount) {
 	v.Node = node
-	v.Services = append([]string{}, attachments[v.Name]...)
+	v.Services = []string{}
+	for _, m := range attachments[v.Name] {
+		if !slices.Contains(v.Services, m.Service) {
+			v.Services = append(v.Services, m.Service)
+		}
+	}
 }
 
 func moduleVolumeName(key string) string {
@@ -185,6 +191,11 @@ func (s *Server) registerVolumes(api huma.API, viewer, admin huma.Middlewares) {
 				return nil, volumeProblem(err)
 			}
 			setVolumeAttachments(&volume, in.Node, attachments)
+			volume.Mounts = attachments[volume.Name]
+			if stack := volume.Labels["com.docker.stack.namespace"]; stack != "" {
+				self, _ := s.Docker.Self(ctx)
+				volume.PanelVolume = self.Stack == stack
+			}
 			return &volumeOutput{Body: volume}, nil
 		})
 	}
@@ -227,7 +238,7 @@ func (s *Server) registerVolumes(api huma.API, viewer, admin huma.Middlewares) {
 		if _, err := s.nodeVolume(ctx, in.Body.Node, in.Body.Name, false); err != nil {
 			return nil, volumeProblem(err)
 		}
-		if err := s.Docker.AttachServiceVolume(ctx, in.ID, in.Body.Node, in.Body.Name, in.Body.Target, in.Body.ReadOnly); err != nil {
+		if err := s.Docker.AttachVolumeIfUnchanged(ctx, in.ID, in.Body.Node, in.Body.Name, in.Body.Target, in.Body.ReadOnly, in.Body.Expected); err != nil {
 			return nil, volumeProblem(err)
 		}
 		return nil, nil

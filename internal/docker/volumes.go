@@ -14,13 +14,23 @@ import (
 	"github.com/moby/moby/client"
 )
 
+type VolumeMount struct {
+	Service  string `json:"service"`
+	ID       string `json:"id"`
+	Stack    string `json:"stack,omitempty"`
+	Target   string `json:"target"`
+	ReadOnly bool   `json:"read_only"`
+}
+
 type Volume struct {
-	Node      string            `json:"node"`
-	Services  []string          `json:"services" nullable:"false"`
-	Name      string            `json:"name"`
-	Driver    string            `json:"driver"`
-	CreatedAt string            `json:"created_at,omitempty"`
-	Labels    map[string]string `json:"labels,omitempty"`
+	PanelVolume bool              `json:"panel_volume,omitempty"`
+	Mounts      []VolumeMount     `json:"mounts,omitempty" nullable:"false"`
+	Node        string            `json:"node"`
+	Services    []string          `json:"services" nullable:"false"`
+	Name        string            `json:"name"`
+	Driver      string            `json:"driver"`
+	CreatedAt   string            `json:"created_at,omitempty"`
+	Labels      map[string]string `json:"labels,omitempty"`
 }
 
 func (c *Client) LocalVolumes(ctx context.Context) ([]Volume, error) {
@@ -107,12 +117,12 @@ func (c *Client) RemoveLocalVolume(ctx context.Context, name string) error {
 	return err
 }
 
-func (c *Client) VolumeAttachments(ctx context.Context, node string) (map[string][]string, error) {
+func (c *Client) VolumeAttachments(ctx context.Context, node string) (map[string][]VolumeMount, error) {
 	services, err := c.api.ServiceList(ctx, client.ServiceListOptions{})
 	if err != nil {
 		return nil, err
 	}
-	out := make(map[string][]string)
+	out := make(map[string][]VolumeMount)
 	for _, svc := range services.Items {
 		spec := svc.Spec.TaskTemplate
 		pinned := volumeNode(spec.Placement)
@@ -120,8 +130,8 @@ func (c *Client) VolumeAttachments(ctx context.Context, node string) (map[string
 			continue
 		}
 		for _, m := range spec.ContainerSpec.Mounts {
-			if m.Type == mount.TypeVolume && !slices.Contains(out[m.Source], svc.Spec.Name) {
-				out[m.Source] = append(out[m.Source], svc.Spec.Name)
+			if m.Type == mount.TypeVolume {
+				out[m.Source] = append(out[m.Source], VolumeMount{Service: svc.Spec.Name, ID: svc.ID, Stack: svc.Spec.Labels[stackLabel], Target: m.Target, ReadOnly: m.ReadOnly})
 			}
 		}
 	}
@@ -145,6 +155,28 @@ func volumeNode(p *swarm.Placement) string {
 }
 
 func (c *Client) AttachServiceVolume(ctx context.Context, service, node, name, target string, readOnly bool) error {
+	return c.AttachVolumeIfUnchanged(ctx, service, node, name, target, readOnly, nil)
+}
+
+// An empty expected name requires a vacant path. Older callers omit the precondition.
+type ExpectedMount struct {
+	Name     string `json:"name"`
+	ReadOnly bool   `json:"read_only"`
+}
+
+func matchesMount(mounts []mount.Mount, target string, expected *ExpectedMount) bool {
+	if expected == nil {
+		return true
+	}
+	for _, m := range mounts {
+		if m.Target == target {
+			return expected.Name != "" && m.Type == mount.TypeVolume && expected.Name == m.Source && expected.ReadOnly == m.ReadOnly
+		}
+	}
+	return expected.Name == ""
+}
+
+func (c *Client) AttachVolumeIfUnchanged(ctx context.Context, service, node, name, target string, readOnly bool, expected *ExpectedMount) error {
 	if !validVolumeTarget(target) || !ValidName(name) || !ValidName(node) {
 		return errdefs.ErrInvalidArgument
 	}
@@ -155,6 +187,9 @@ func (c *Client) AttachServiceVolume(ctx context.Context, service, node, name, t
 		}
 		if s.Spec.TaskTemplate.ContainerSpec == nil {
 			return errdefs.ErrInvalidArgument
+		}
+		if !matchesMount(s.Spec.TaskTemplate.ContainerSpec.Mounts, target, expected) {
+			return fmt.Errorf("%w: mount changed at target", errdefs.ErrConflict)
 		}
 		changed, err := setVolumeMount(&s.Spec, target, name, node, readOnly)
 		if err != nil || !changed {
