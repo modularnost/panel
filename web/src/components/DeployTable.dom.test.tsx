@@ -1,0 +1,33 @@
+// @vitest-environment happy-dom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { expect, test, vi } from "vitest";
+import { DeployTable } from "./DeployTable";
+
+test("polling keeps rows pushed off the first page after loading history", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const client = new QueryClient();
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const row = (id: number) => ({ id, service: `job-${id}`, source: "api", status: "success", started_at: "2026-01-01T00:00:00Z" });
+  const render = (ids: number[]) => act(async () => {
+    root.render(<QueryClientProvider client={client}>
+      <DeployTable deploys={ids.map(row)} limit={2} loadOlder={async () => [row(1)]} />
+    </QueryClientProvider>);
+  });
+  try {
+    await render([3, 2]);
+    await act(async () => { host.querySelector("button")!.click(); });
+    await vi.waitFor(async () => {
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+      expect(host.textContent).toContain("job-1");
+    });
+    await render([4, 3]);
+    expect(host.textContent?.match(/job-\d/g)).toEqual(["job-4", "job-3", "job-2", "job-1"]);
+  } finally {
+    await act(() => root.unmount());
+    client.clear();
+    vi.unstubAllGlobals();
+  }
+});

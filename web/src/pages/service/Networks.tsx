@@ -9,6 +9,7 @@ import { Dialog } from "../../components/Dialog";
 import { Select } from "../../components/Select";
 import { Table } from "../../components/Table";
 import { networksKey, useNetworks } from "../Networks";
+import { invalidateStackQueries } from "../../stacks";
 import { useService } from "./Layout";
 
 type Draft = { version: string; add: string[]; remove: string[] };
@@ -40,7 +41,11 @@ export function ServiceNetworks() {
       setReview(undefined);
       setDraft(undefined);
       setSelected("");
-      await Promise.all([client.invalidateQueries({ queryKey: key }), client.invalidateQueries({ queryKey: networksKey })]);
+      await Promise.all([
+        client.invalidateQueries({ queryKey: key }),
+        client.invalidateQueries({ queryKey: networksKey }),
+        ...(state?.source === "compose" ? [invalidateStackQueries(client, state.stack || undefined)] : []),
+      ]);
     },
   });
 

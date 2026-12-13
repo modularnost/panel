@@ -156,9 +156,9 @@ function ConfigDetails({ id }: { id: string }) {
   function setReferences(refs: ConfigAttachment[], replacement?: string) {
     return setResourceReferences(refs, {
       id, replacement,
-      listResources: configQuery.queryFn,
-      listServices: serviceQuery.queryFn,
-      update: (serviceID, target, resource) => call(api.setServiceConfig(serviceID, { target, resource })),
+      listResources: () => call(api.listConfigs()),
+      listServices: () => call(api.listServices()),
+      update: (serviceID, target, resource, expected) => call(api.setServiceConfig(serviceID, { target, resource, expected })),
       messages: { unavailable: "The replacement is no longer available.", replaced: "Replaced", detached: "Config detached." },
     });
   }
@@ -316,7 +316,7 @@ function AttachConfig({ id, services, onClose, onAttached }: {
       if (rows.some((row) => row.attachments.some((ref) => ref.service === service.name && ref.target === target))) {
         throw new Error("This service already has a config at that path. Use replacement to change it.");
       }
-      await call(api.setServiceConfig(service.id, { target, resource: id }));
+      await call(api.setServiceConfig(service.id, { target, resource: id, expected: "" }));
       return `Attached to ${service.name}.`;
     },
     onSuccess: async (status) => {

@@ -165,7 +165,7 @@ export function ServiceVolumes() {
 
   const nodeVolumes = useQuery({
     queryKey: ["volumes", selectedNode],
-    queryFn: () => call(api.listNodeVolumes(selectedNode)),
+    queryFn: ({ signal }) => call(api.listNodeVolumes(selectedNode, { signal })),
     enabled: attachOpen && !!selectedNode,
   });
   const choices = nodeVolumes.data ?? [];

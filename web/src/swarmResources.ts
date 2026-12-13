@@ -21,7 +21,7 @@ export async function setResourceReferences(refs: Attachment[], {
   replacement?: string;
   listResources: () => Promise<{ id: string; attachments: Attachment[] }[]>;
   listServices: () => Promise<Pick<Service, "id" | "name" | "stack">[]>;
-  update: (serviceID: string, target: string, resource?: string) => Promise<unknown>;
+  update: (serviceID: string, target: string, resource?: string, expected?: string) => Promise<unknown>;
   mapTarget?: (target: string) => string | undefined;
   messages: { unavailable: string; replaced: string; detached: string };
 }): Promise<string> {
@@ -37,7 +37,7 @@ export async function setResourceReferences(refs: Attachment[], {
       if (target === undefined || !service || service.stack || !current?.attachments.some((candidate) => attachmentKey(candidate) === attachmentKey(ref))) {
         throw new Error("Attachment changed.");
       }
-      await update(service.id, target, replacement);
+      await update(service.id, target, replacement, id);
     } catch {
       failed.push(`${ref.service} (${ref.target})`);
     }

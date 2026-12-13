@@ -219,7 +219,7 @@ export function Volumes() {
   const volumeQueries = useQueries({
     queries: selectedNodes.map((n) => ({
       queryKey: ["volumes", n.id],
-      queryFn: () => call(api.listNodeVolumes(n.id)),
+      queryFn: ({ signal }) => call(api.listNodeVolumes(n.id, { signal })),
       enabled: n.status === "ready",
     })),
   });

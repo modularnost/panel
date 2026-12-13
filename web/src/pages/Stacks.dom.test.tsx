@@ -42,3 +42,21 @@ test("sorting keeps service rows with their stack and shortens only matching pre
     vi.unstubAllGlobals();
   }
 });
+
+test("renders clean loading text without corrupted ellipsis", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const client = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
+  client.setQueryData(["me"], { role: "admin" });
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  try {
+    await act(() => root.render(
+      <QueryClientProvider client={client}><MemoryRouter><Stacks /></MemoryRouter></QueryClientProvider>,
+    ));
+    expect(host.textContent).toBe("Loading…");
+  } finally {
+    await act(() => root.unmount());
+    client.clear();
+    vi.unstubAllGlobals();
+  }
+});

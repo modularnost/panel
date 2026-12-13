@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Deploy } from "../api/generated";
 import { mergeDeploys, nextDeployCursor } from "../deployHistory";
 import { formatTime, shortDigest } from "../format";
@@ -9,34 +9,30 @@ import { Table } from "./Table";
 
 const STATUS_TONE: Record<string, Tone> = { success: "ok", failed: "bad", pending: "" };
 
-type History = { firstPage: Deploy[]; rows: Deploy[]; beforeID?: number };
-
 export function DeployTable({ deploys, limit, loadOlder }: {
   deploys: Deploy[];
   limit: number;
   loadOlder: (beforeID: number) => Promise<Deploy[]>;
 }) {
-  const [history, setHistory] = useState<History>();
-  // New deploys can push visible rows out of the polled page while browsing.
-  if (history && history.firstPage !== deploys) {
-    setHistory({ ...history, firstPage: deploys, rows: mergeDeploys(deploys, history.rows) });
-  }
-  const rows = history?.rows ?? deploys;
-  const beforeID = history ? history.beforeID : nextDeployCursor(deploys, limit);
+  const [history, setHistory] = useState<{ rows: Deploy[]; beforeID?: number }>();
+  useEffect(() => {
+    setHistory((previous) => previous && { ...previous, rows: mergeDeploys(deploys, previous.rows) });
+  }, [deploys]);
   const older = useMutation({
     mutationFn: loadOlder,
     onSuccess: (page) => {
       setHistory((previous) => previous && {
-        ...previous,
         rows: mergeDeploys(previous.rows, page),
         beforeID: nextDeployCursor(page, limit),
       });
     },
   });
+  const rows = history?.rows ?? deploys;
+  const beforeID = history ? history.beforeID : nextDeployCursor(deploys, limit);
 
   function loadMore() {
     if (beforeID === undefined || older.isPending) return;
-    setHistory((previous) => previous ?? { firstPage: deploys, rows: deploys, beforeID });
+    setHistory((previous) => previous ?? { rows: deploys, beforeID });
     older.mutate(beforeID);
   }
 

@@ -10,9 +10,19 @@ import (
 func TestStackLockSerializesOnlyMatchingNames(t *testing.T) {
 	s := &Server{}
 	unlock := s.lockStack("app")
+
+	s.stackMu.Lock()
+	appLock := s.stackLocks["app"]
+	s.stackMu.Unlock()
+	if appLock == nil || appLock.mu.TryLock() {
+		t.Fatal("expected stack lock to be held")
+	}
+
+	entering := make(chan struct{})
 	same := make(chan struct{})
 	other := make(chan struct{})
 	go func() {
+		close(entering)
 		defer close(same)
 		defer s.lockStack("app")()
 	}()
@@ -26,6 +36,8 @@ func TestStackLockSerializesOnlyMatchingNames(t *testing.T) {
 		unlock()
 		t.Fatal("an operation on another stack was blocked")
 	}
+	<-entering
+	time.Sleep(10 * time.Millisecond)
 	select {
 	case <-same:
 		unlock()
@@ -40,6 +52,10 @@ func TestStackLockSerializesOnlyMatchingNames(t *testing.T) {
 	}
 	if len(s.stackLocks) != 0 {
 		t.Fatal("unused stack locks were retained")
+	}
+	s.lockStack("app")()
+	if len(s.stackLocks) != 0 {
+		t.Fatal("re-acquired stack lock was retained")
 	}
 }
 

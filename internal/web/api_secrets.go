@@ -34,8 +34,9 @@ type secretValue struct {
 type resourceAttachmentInput struct {
 	ID   string `path:"id"`
 	Body struct {
-		Target   string `json:"target" minLength:"1" maxLength:"4096"`
-		Resource string `json:"resource,omitempty" pattern:"^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$" doc:"Resource name or ID. Omit to detach the resource at this target"`
+		Target   string  `json:"target" minLength:"1" maxLength:"4096"`
+		Resource string  `json:"resource,omitempty" pattern:"^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$" doc:"Resource name or ID. Omit to detach the resource at this target"`
+		Expected *string `json:"expected,omitempty" pattern:"^$|^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$" doc:"Expected current resource ID at this target; send an empty string to require the target to be free, or omit to skip the check"`
 	}
 }
 
@@ -79,6 +80,6 @@ func (s *Server) registerSecrets(api huma.API) {
 		})
 	huma.Register(api, huma.Operation{OperationID: "set-service-secret", Method: http.MethodPut, Path: "/api/v1/services/{id}/secrets", Summary: "Attach, rotate or detach the secret at a target filename", Middlewares: admin, Security: signedIn},
 		func(ctx context.Context, in *resourceAttachmentInput) (*struct{}, error) {
-			return nil, resourceProblem(s.Docker.SetServiceSecret(ctx, in.ID, in.Body.Target, in.Body.Resource))
+			return nil, resourceProblem(s.Docker.SetServiceSecretIfUnchanged(ctx, in.ID, in.Body.Target, in.Body.Resource, in.Body.Expected))
 		})
 }

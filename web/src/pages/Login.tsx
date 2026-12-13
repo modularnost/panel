@@ -14,7 +14,9 @@ export function Login() {
 
   const login = useMutation({
     mutationFn: () => call(api.login({ username, password })),
-    onSuccess: (me) => {
+    onSuccess: async (me) => {
+      await queryClient.cancelQueries();
+      queryClient.clear();
       queryClient.setQueryData(["me"], me);
       navigate(from, { replace: true });
     },

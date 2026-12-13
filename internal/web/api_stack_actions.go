@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"log"
 	"net/http"
 	"strings"
 	"sync"
@@ -13,14 +14,16 @@ import (
 )
 
 type apiStackResult struct {
-	Name   string `json:"name"`
-	Output string `json:"output,omitempty" doc:"What docker stack deploy printed"`
+	Name     string `json:"name"`
+	Output   string `json:"output,omitempty" doc:"What docker stack deploy printed"`
+	Revision string `json:"revision,omitempty" doc:"Revision of the saved Compose configuration"`
 }
 
 type apiStackCompose struct {
-	Compose      string  `json:"compose" doc:"The compose file; services missing from it are removed"`
-	Environment  *string `json:"environment,omitempty" doc:"Compose variables, one NAME=value per line; omit to keep saved values, or send an empty string to clear them"`
-	RegistryHost *string `json:"registry_host,omitempty" maxLength:"255" doc:"Saved registry host; omit to keep the current selection, or send an empty string to clear it"`
+	Compose          string  `json:"compose" doc:"The compose file; services missing from it are removed"`
+	Environment      *string `json:"environment,omitempty" doc:"Compose variables, one NAME=value per line; omit to keep saved values, or send an empty string to clear them"`
+	RegistryHost     *string `json:"registry_host,omitempty" maxLength:"255" doc:"Saved registry host; omit to keep the current selection, or send an empty string to clear it"`
+	ExpectedRevision *string `json:"expected_revision,omitempty" doc:"Expected current revision when updating an existing managed stack"`
 }
 
 type stackResultOutput struct{ Body apiStackResult }
@@ -53,6 +56,37 @@ func (s *Server) lockStack(name string) func() {
 		}
 		s.stackMu.Unlock()
 	}
+}
+
+// deployManagedStack deploys a managed stack and persists its Compose state under
+// the stack lock, finishing the deploy event only after SaveStack succeeds.
+func (s *Server) deployManagedStack(ctx context.Context, stored store.Stack, triggeredBy string) (string, error) {
+	values, err := docker.ParseStackEnvironment(stored.Environment)
+	if err != nil {
+		return "", problem(http.StatusUnprocessableEntity, "invalid_input", err.Error())
+	}
+	auth, err := s.registryCredentials(stored.RegistryHost)
+	if err != nil {
+		return "", err
+	}
+	stored.UpdatedBy = triggeredBy
+	finish, _ := s.DB.StartDeploy(store.DeployEvent{
+		StackName: stored.Name, Source: "api", TriggeredBy: triggeredBy,
+	})
+	deployCtx, cancel := deployContext(ctx)
+	defer cancel()
+	out, err := s.Docker.DeployStack(deployCtx, stored.Name, stored.Compose, values, auth)
+	if err != nil {
+		finish("", "", err)
+		return "", backendProblem(http.StatusBadGateway, "deploy_failed", err)
+	}
+	if err := s.DB.SaveStack(stored); err != nil {
+		finish("", "", err)
+		log.Printf("save stack %q after deploy: %v", stored.Name, err)
+		return "", problem(http.StatusInternalServerError, "stack_save_failed", "Stack was deployed to Swarm, but saving its Compose configuration failed; redeploying may use the previous configuration.")
+	}
+	finish("", "", nil)
+	return out, nil
 }
 
 func (s *Server) registerStackActions(api huma.API) {
@@ -89,37 +123,28 @@ func (s *Server) registerStackActions(api huma.API) {
 				if exists {
 					return nil, problem(http.StatusConflict, "stack_exists", "A stack with this name already exists. Choose another name.")
 				}
+			} else if in.Body.ExpectedRevision != nil {
+				currentRevision := ""
+				if exists {
+					currentRevision = stackRevision(stored)
+				}
+				if currentRevision != *in.Body.ExpectedRevision {
+					return nil, problem(http.StatusConflict, "stack_conflict", "Stack configuration changed on the server. Reload and review before saving.")
+				}
 			}
 			stored.Name, stored.Compose = in.Name, in.Body.Compose
 			if in.Body.Environment != nil {
 				stored.Environment = *in.Body.Environment
 			}
-			values, err := docker.ParseStackEnvironment(stored.Environment)
-			if err != nil {
-				return nil, problem(http.StatusUnprocessableEntity, "invalid_input", err.Error())
-			}
 			if in.Body.RegistryHost != nil {
 				stored.RegistryHost = *in.Body.RegistryHost
 			}
-			auth, err := s.registryCredentials(stored.RegistryHost)
+			me, _ := ctx.Value(ctxKey{}).(store.User)
+			out, err := s.deployManagedStack(ctx, stored, me.Username)
 			if err != nil {
 				return nil, err
 			}
-			me, _ := ctx.Value(ctxKey{}).(store.User)
-			stored.UpdatedBy = me.Username
-			finish, _ := s.DB.StartDeploy(store.DeployEvent{
-				StackName: in.Name, Source: "api", TriggeredBy: me.Username})
-			deployCtx, cancel := deployContext(ctx)
-			defer cancel()
-			out, err := s.Docker.DeployStack(deployCtx, stored.Name, stored.Compose, values, auth)
-			finish("", "", err)
-			if err != nil {
-				return nil, backendProblem(http.StatusBadGateway, "deploy_failed", err)
-			}
-			if err := s.DB.SaveStack(stored); err != nil {
-				return nil, backendProblem(http.StatusInternalServerError, "internal", err)
-			}
-			return &stackResultOutput{Body: apiStackResult{Name: in.Name, Output: out}}, nil
+			return &stackResultOutput{Body: apiStackResult{Name: in.Name, Output: out, Revision: stackRevision(stored)}}, nil
 		})
 	}
 	registerDeploy(http.MethodPost, "create-stack", "Create a stack only if its name is unused")

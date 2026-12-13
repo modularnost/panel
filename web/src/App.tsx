@@ -67,8 +67,15 @@ function Shell() {
     return () => compact.removeEventListener("change", resize);
   }, []);
 
+  const unauthorized = me.error instanceof ApiError && me.error.status === 401;
+  useEffect(() => {
+    if (!unauthorized) return;
+    void queryClient.cancelQueries({ predicate: (q) => q.queryKey[0] !== "me" });
+    queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" });
+  }, [unauthorized, queryClient]);
+
   if (me.isPending) return null;
-  if (me.error instanceof ApiError && me.error.status === 401) {
+  if (unauthorized) {
     return <Navigate to="/login" state={{ from: location.pathname + location.search + location.hash }} replace />;
   }
   if (me.isError && (me.data === undefined || !retryableQueryError(me.error))) {
@@ -163,7 +170,7 @@ export function App() {
             </Route>
           ))}
           <Route path="stacks" element={<Stacks />} />
-          <Route path="stacks/new" element={<StackNew />} />
+          <Route path="stacks/actions/create" element={<StackNew />} />
           <Route path="stacks/:name" element={<Stack />} />
           <Route path="modules" element={<Modules />}>
             <Route index element={<InstalledModules />} />

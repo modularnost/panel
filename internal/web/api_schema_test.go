@@ -2,17 +2,50 @@ package web
 
 import (
 	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"regexp"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
 	"modularnost/internal/docker"
 	"modularnost/internal/store"
 )
+
+type openAPISpec struct {
+	Paths map[string]map[string]struct {
+		Parameters []struct {
+			Name string `json:"name"`
+		} `json:"parameters"`
+	} `json:"paths"`
+	Components struct {
+		Schemas map[string]struct {
+			Properties map[string]any `json:"properties"`
+		} `json:"schemas"`
+	} `json:"components"`
+}
+
+func loadOpenAPISpec(t *testing.T) openAPISpec {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	(&Server{}).Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/openapi.json", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/v1/openapi.json: status %d", rec.Code)
+	}
+	var spec openAPISpec
+	if err := json.Unmarshal(rec.Body.Bytes(), &spec); err != nil {
+		t.Fatalf("decode openapi spec: %v", err)
+	}
+	if len(spec.Paths) == 0 || len(spec.Components.Schemas) == 0 {
+		t.Fatalf("empty openapi spec: %d paths, %d schemas", len(spec.Paths), len(spec.Components.Schemas))
+	}
+	if _, ok := spec.Paths["/api/v1/stacks/{name}"]; !ok {
+		t.Fatal("missing control path /api/v1/stacks/{name} in openapi spec")
+	}
+	return spec
+}
 
 // fill gives every settable field a non-zero value, so omitempty hides nothing.
 func fill(v reflect.Value) {
@@ -155,18 +188,7 @@ func TestSchemasMatchResponseTypes(t *testing.T) {
 		"ProblemBody":           problemBody{},
 	}
 
-	rec := httptest.NewRecorder()
-	(&Server{}).Routes().ServeHTTP(rec, httptest.NewRequest("GET", "/api/v1/openapi.json", nil))
-	var spec struct {
-		Components struct {
-			Schemas map[string]struct {
-				Properties map[string]any `json:"properties"`
-			} `json:"schemas"`
-		} `json:"components"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &spec); err != nil {
-		t.Fatal(err)
-	}
+	spec := loadOpenAPISpec(t)
 
 	for name, schema := range spec.Components.Schemas {
 		zero, ok := types[name]
@@ -202,23 +224,7 @@ func TestSchemasMatchResponseTypes(t *testing.T) {
 // One naming convention for everything a client sees: snake_case, like the
 // module API and the database.
 func TestSpecNamesAreSnakeCase(t *testing.T) {
-	rec := httptest.NewRecorder()
-	(&Server{}).Routes().ServeHTTP(rec, httptest.NewRequest("GET", "/api/v1/openapi.json", nil))
-	var spec struct {
-		Paths map[string]map[string]struct {
-			Parameters []struct {
-				Name string `json:"name"`
-			} `json:"parameters"`
-		} `json:"paths"`
-		Components struct {
-			Schemas map[string]struct {
-				Properties map[string]any `json:"properties"`
-			} `json:"schemas"`
-		} `json:"components"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &spec); err != nil {
-		t.Fatal(err)
-	}
+	spec := loadOpenAPISpec(t)
 	snake := regexp.MustCompile(`^[a-z][a-z0-9]*(_[a-z0-9]+)*$`)
 	for name, schema := range spec.Components.Schemas {
 		for prop := range schema.Properties {
@@ -241,9 +247,34 @@ func TestSpecNamesAreSnakeCase(t *testing.T) {
 // Handlers always send [] for an empty list, so the spec must not promise null:
 // the generated client types would force every caller to guard against it.
 func TestSpecHasNoNullableTypes(t *testing.T) {
-	rec := httptest.NewRecorder()
-	(&Server{}).Routes().ServeHTTP(rec, httptest.NewRequest("GET", "/api/v1/openapi.json", nil))
-	if strings.Contains(rec.Body.String(), `"null"`) {
-		t.Error(`the spec has a "null" type: add nullable:"false" to the slice field`)
+	spec := loadOpenAPISpec(t)
+	for name, schema := range spec.Components.Schemas {
+		for prop, raw := range schema.Properties {
+			if hasNullType(raw) {
+				t.Errorf("%s.%s has a null type: add nullable:\"false\" to the slice field", name, prop)
+			}
+		}
 	}
+}
+
+func hasNullType(v any) bool {
+	switch x := v.(type) {
+	case map[string]any:
+		if typ, ok := x["type"]; ok && hasNullType(typ) {
+			return true
+		}
+		if x["nullable"] == true {
+			return true
+		}
+		for _, val := range x {
+			if hasNullType(val) {
+				return true
+			}
+		}
+	case []any:
+		return slices.ContainsFunc(x, hasNullType)
+	case string:
+		return x == "null"
+	}
+	return false
 }

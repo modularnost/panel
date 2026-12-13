@@ -28,7 +28,7 @@ describe("setResourceReferences", () => {
       listServices: async () => [{ id: "app-id", name: "app" }],
       update, messages,
     })).resolves.toBe(summary);
-    expect(update.mock.calls).toEqual(targets.map((target) => ["app-id", target, replacement]));
+    expect(update.mock.calls).toEqual(targets.map((target) => ["app-id", target, replacement, "current"]));
   });
 
   it.each([configMessages, secretMessages])("reports '$unavailable' before updating any service", async (messages) => {
@@ -69,6 +69,6 @@ describe("setResourceReferences", () => {
     })).rejects.toThrow(new Error(
       "Updated 1 of 6 attachments. Could not update rejected (/run/secrets/key), app (/run/secrets/stale), missing (/run/secrets/key), stacked (/run/secrets/key), app (/etc/key).",
     ));
-    expect(update.mock.calls).toEqual([["rejected-id", "key", "next"], ["app-id", "key", "next"]]);
+    expect(update.mock.calls).toEqual([["rejected-id", "key", "next", "current"], ["app-id", "key", "next", "current"]]);
   });
 });

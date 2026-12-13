@@ -32,13 +32,13 @@ export function UiPage({ module, path, context = "" }: { module: string; path: s
 
   const page = useQuery({
     queryKey,
-    queryFn: async () => ({
-      ...(await call(api.getModulePage(module, { path, query }))),
+    queryFn: async ({ signal }) => ({
+      ...(await call(api.getModulePage(module, { path, query }, { signal }))),
       // Placeholder data keeps the identity of the document it displays.
       documentKey: JSON.stringify(queryKey),
     }),
     placeholderData: keepPreviousData,
-    retry: 1,
+    retry: (failureCount, error) => failureCount < 1 && retryableQueryError(error),
   });
 
   useEffect(() => {

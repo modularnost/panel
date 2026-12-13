@@ -332,8 +332,8 @@ func TestWebhookAndDeployRoundtrip(t *testing.T) {
 	if found, err := db.DeleteWebhook(w.ID); err != nil || found {
 		t.Fatalf("delete missing webhook = %t, %v", found, err)
 	}
-	if hooks, _ := db.Webhooks(); len(hooks) != 0 {
-		t.Fatalf("not deleted: %+v", hooks)
+	if hooks, err := db.Webhooks(); err != nil || len(hooks) != 0 {
+		t.Fatalf("not deleted: err=%v hooks=%+v", err, hooks)
 	}
 }
 
