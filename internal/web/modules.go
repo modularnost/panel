@@ -76,7 +76,11 @@ func (s *Server) apiStats(w http.ResponseWriter, r *http.Request, m modules.Modu
 }
 
 func (s *Server) apiUpdateService(w http.ResponseWriter, r *http.Request, m modules.Module) {
-	sv, ok := s.findService(r.Context(), r.PathValue("name"))
+	sv, ok, err := s.findService(r.Context(), r.PathValue("name"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
 	if !ok {
 		http.NotFound(w, r)
 		return
@@ -223,7 +227,11 @@ func (s *Server) apiSetServiceImage(w http.ResponseWriter, r *http.Request, m mo
 		http.Error(w, `send {"tag": "<image tag>"}`, http.StatusBadRequest)
 		return
 	}
-	sv, ok := s.findService(r.Context(), r.PathValue("name"))
+	sv, ok, err := s.findService(r.Context(), r.PathValue("name"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
 	if !ok {
 		http.NotFound(w, r)
 		return

@@ -47,6 +47,6 @@ func (s *Server) registerConfigs(api huma.API) {
 		})
 	huma.Register(api, huma.Operation{OperationID: "set-service-config", Method: http.MethodPut, Path: "/api/v1/services/{id}/configs", Summary: "Attach, replace or detach the config at a container path", Middlewares: admin, Security: signedIn},
 		func(ctx context.Context, in *resourceAttachmentInput) (*struct{}, error) {
-			return nil, resourceProblem(s.Docker.SetServiceConfig(ctx, in.ID, in.Body.Target, in.Body.Resource))
+			return nil, resourceProblem(s.Docker.SetServiceConfigIfUnchanged(ctx, in.ID, in.Body.Target, in.Body.Resource, in.Body.Expected))
 		})
 }

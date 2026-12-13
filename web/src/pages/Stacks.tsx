@@ -27,7 +27,7 @@ export function Stacks() {
     refetchInterval: ({ state: { data } }) => data?.some((row) => row.running < row.desired) ? 3000 : 10_000,
   });
 
-  if (stacks.isPending) return <p>LoadingРІР‚В¦</p>;
+  if (stacks.isPending) return <p>Loading…</p>;
   if (stacks.isError && (stacks.data === undefined || !retryableQueryError(stacks.error))) {
     return <p className="error">{stacks.error.message}</p>;
   }
@@ -38,7 +38,7 @@ export function Stacks() {
       <header className="toolbar network-heading">
         <h1>Stacks</h1>
         {atLeast(me.data?.role, "admin") && (
-          <LinkButton to="/stacks/new">Create stack</LinkButton>
+          <LinkButton to="/stacks/actions/create">Create stack</LinkButton>
         )}
       </header>
       {stacks.data.length === 0 ? (
@@ -96,7 +96,7 @@ function ExpandedStack({ name, now }: { name: string; now: number }) {
     queryFn: () => call(api.getStack(name)),
     refetchInterval: ({ state: { data } }) => data && data.running < data.desired ? 3000 : 10_000,
   });
-  if (stack.isPending) return <tr><td colSpan={4} role="status">Loading servicesРІР‚В¦</td></tr>;
+  if (stack.isPending) return <tr><td colSpan={4} role="status">Loading services…</td></tr>;
   if (stack.isError && (stack.data === undefined || !retryableQueryError(stack.error))) {
     return <tr><td colSpan={4} className="error" role="alert">{stack.error.message}</td></tr>;
   }

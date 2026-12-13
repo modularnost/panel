@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -36,7 +37,8 @@ func TestStackRedeploySurvivesRequestCancellation(t *testing.T) {
 	dir := t.TempDir()
 	started := filepath.Join(dir, "started")
 	release := filepath.Join(dir, "release")
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("PATH", dir)
+	filename := "docker"
 	cli := fmt.Sprintf(`#!/bin/sh
 set -eu
 [ "$1" = stack ] && [ "$2" = deploy ] || exit 2
@@ -50,7 +52,20 @@ while [ "$attempt" -lt 100 ]; do
 done
 exit 1
 `, started, release)
-	if err := os.WriteFile(filepath.Join(dir, "docker"), []byte(cli), 0o700); err != nil {
+	if runtime.GOOS == "windows" {
+		filename = "docker.cmd"
+		cli = `@echo off
+if not "%1"=="stack" exit /b 2
+if not "%2"=="deploy" exit /b 2
+type nul > "%~dp0started"
+for /L %%i in (1,1,6) do (
+    if exist "%~dp0release" exit /b 0
+    "%SystemRoot%\System32\ping.exe" -n 2 127.0.0.1 >nul
+)
+exit /b 1
+`
+	}
+	if err := os.WriteFile(filepath.Join(dir, filename), []byte(cli), 0o700); err != nil {
 		t.Fatal(err)
 	}
 

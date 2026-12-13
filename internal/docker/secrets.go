@@ -86,6 +86,10 @@ func validAttachmentTarget(target string, absolute bool) bool {
 }
 
 func (c *Client) SetServiceSecret(ctx context.Context, service, target, id string) error {
+	return c.SetServiceSecretIfUnchanged(ctx, service, target, id, nil)
+}
+
+func (c *Client) SetServiceSecretIfUnchanged(ctx context.Context, service, target, id string, expected *string) error {
 	if !validAttachmentTarget(target, false) {
 		return fmt.Errorf("%w: expected a filename in /run/secrets", errdefs.ErrInvalidArgument)
 	}
@@ -97,33 +101,39 @@ func (c *Client) SetServiceSecret(ctx context.Context, service, target, id strin
 			return err
 		}
 	}
-	return c.updateAttachment(ctx, service, func(spec *swarm.ContainerSpec) bool {
+	return c.updateAttachment(ctx, service, func(spec *swarm.ContainerSpec) (bool, error) {
 		for i, ref := range spec.Secrets {
 			if ref == nil || ref.File == nil || ref.File.Name != target && ref.File.Name != "/run/secrets/"+target {
 				continue
 			}
+			if expected != nil && ref.SecretID != *expected {
+				return false, fmt.Errorf("%w: secret changed at target", errdefs.ErrConflict)
+			}
 			if ref.SecretID == secret.ID {
-				return false
+				return false, nil
 			}
 			if id == "" {
 				spec.Secrets = append(spec.Secrets[:i], spec.Secrets[i+1:]...)
 			} else {
 				ref.SecretID, ref.SecretName = secret.ID, secret.Spec.Name
 			}
-			return true
+			return true, nil
+		}
+		if expected != nil && *expected != "" {
+			return false, fmt.Errorf("%w: secret changed at target", errdefs.ErrConflict)
 		}
 		if id == "" {
-			return false
+			return false, nil
 		}
 		spec.Secrets = append(spec.Secrets, &swarm.SecretReference{
 			SecretID: secret.ID, SecretName: secret.Spec.Name,
 			File: &swarm.SecretReferenceFileTarget{Name: target, UID: "0", GID: "0", Mode: 0444},
 		})
-		return true
+		return true, nil
 	})
 }
 
-func (c *Client) updateAttachment(ctx context.Context, service string, change func(*swarm.ContainerSpec) bool) error {
+func (c *Client) updateAttachment(ctx context.Context, service string, change func(*swarm.ContainerSpec) (bool, error)) error {
 	for range 3 {
 		s, err := c.service(ctx, service)
 		if err != nil {
@@ -132,8 +142,9 @@ func (c *Client) updateAttachment(ctx context.Context, service string, change fu
 		if s.Spec.TaskTemplate.ContainerSpec == nil {
 			return fmt.Errorf("%w: service must run a container", errdefs.ErrInvalidArgument)
 		}
-		if !change(s.Spec.TaskTemplate.ContainerSpec) {
-			return nil
+		changed, err := change(s.Spec.TaskTemplate.ContainerSpec)
+		if err != nil || !changed {
+			return err
 		}
 		_, err = c.api.ServiceUpdate(ctx, s.ID, client.ServiceUpdateOptions{Version: s.Version, Spec: s.Spec})
 		if err == nil || !strings.Contains(err.Error(), "out of sequence") {

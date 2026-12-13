@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router";
 import { api, call, retryableQueryError } from "../api/client";
+import { invalidateStackQueries } from "../stacks";
 import { Breadcrumbs } from "../components/Breadcrumbs";
 import { RefreshWarning } from "../components/RefreshWarning";
 import { atLeast, useMe } from "../auth";
@@ -31,11 +32,7 @@ export function Stack() {
     refetchInterval: ({ state: { data } }) => data && data.running < data.desired ? 3000 : 10_000,
   });
 
-  const refresh = () => {
-    for (const key of ["stacks", "stack", "services", "deploys"]) {
-      queryClient.invalidateQueries({ queryKey: [key] });
-    }
-  };
+  const refresh = () => invalidateStackQueries(queryClient, name);
   const { confirm } = useDialogs();
   const redeploy = useMutation({ mutationFn: () => call(api.redeployStack(name)), onSuccess: refresh });
   const remove = useMutation({
@@ -134,9 +131,9 @@ export function Stack() {
         <>
           <h2>Compose file</h2>
           {s.managed ? (
-            /* key: a new file arriving from outside must not keep the old text */
-            <ComposeEditor key={s.updated_at ?? "none"} name={s.name} initial={s.compose ?? ""}
-              initialEnvironment={s.environment} initialRegistry={s.registry_host} />
+            <ComposeEditor key={s.name} name={s.name} initial={s.compose ?? ""}
+              initialEnvironment={s.environment} initialRegistry={s.registry_host}
+              revision={s.revision ?? s.updated_at ?? ""} />
           ) : (
             <details>
               <summary>Manage with a compose file…</summary>

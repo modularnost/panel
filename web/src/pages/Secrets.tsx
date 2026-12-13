@@ -1,6 +1,6 @@
 import { ResourceActions, ResourceID } from "../components/ResourceDetail";
 import { Icon } from "../components/Icon";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useMemo, useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { ApiError, api, call } from "../api/client";
@@ -254,8 +254,19 @@ function SecretDetail({ secret, secrets, stale }: { secret: Secret; secrets: Sec
   const [target, setTarget] = useState("");
   const [rotation, setRotation] = useState<Set<string>>();
   const [replacement, setReplacement] = useState("");
-  const [pending, setPending] = useState(false);
   const [status, setStatus] = useState<{ text: string; error?: boolean }>();
+  const mutateSecret = useMutation({
+    mutationFn: ({ run }: { run: () => Promise<string>; onError?: (message: string) => void }) => run(),
+    onMutate: () => setStatus(undefined),
+    onSuccess: (text) => setStatus({ text }),
+    onError: (error, { onError }) => {
+      const message = error instanceof Error ? error.message : "Could not update the secret.";
+      if (onError) onError(message);
+      else setStatus({ text: message, error: true });
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: secretQuery.queryKey }),
+  });
+  const pending = mutateSecret.isPending;
   const labels = Object.entries(secret.labels ?? {});
   const editable = secret.attachments.filter((ref) => isStandaloneService(servicesByName.get(ref.service)) && secretTarget(ref.target));
   const selected = editable.filter((ref) => rotation?.has(attachmentKey(ref)));
@@ -267,39 +278,28 @@ function SecretDetail({ secret, secrets, stale }: { secret: Secret; secrets: Sec
     if (unavailable || targetError || !name || !isStandaloneService(servicesByName.get(service))) return;
     setAttachError("");
     await change(async () => {
-      const [fresh, currentServices] = await Promise.all([secretQuery.queryFn(), serviceQuery.queryFn()]);
+      const [fresh, currentServices] = await Promise.all([call(api.listSecrets()), call(api.listServices())]);
       const current = currentServices.find((svc) => svc.name === service);
       if (!current || current.stack) throw new Error("Choose a service outside a stack.");
       if (fresh.some((candidate) => candidate.attachments.some((ref) => ref.service === service && secretTarget(ref.target) === name))) {
         throw new Error("This service already has a secret at that target. Use rotation to replace it.");
       }
-      await call(api.setServiceSecret(current.id, { target: name, resource: secret.id }));
+      await call(api.setServiceSecret(current.id, { target: name, resource: secret.id, expected: "" }));
       setAttaching(false);
       return `Attached to ${service}.`;
     }, setAttachError);
   }
 
-  async function change(run: () => Promise<string>, onError?: (message: string) => void) {
-    setPending(true);
-    setStatus(undefined);
-    try {
-      setStatus({ text: await run() });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Could not update the secret.";
-      if (onError) onError(message);
-      else setStatus({ text: message, error: true });
-    } finally {
-      await client.invalidateQueries({ queryKey: secretQuery.queryKey });
-      setPending(false);
-    }
+  function change(run: () => Promise<string>, onError?: (message: string) => void) {
+    return mutateSecret.mutateAsync({ run, onError }).catch(() => undefined);
   }
 
   function setReferences(refs: SecretAttachment[], replacement?: string) {
     return setResourceReferences(refs, {
       id: secret.id, replacement,
-      listResources: secretQuery.queryFn,
-      listServices: serviceQuery.queryFn,
-      update: (serviceID, target, resource) => call(api.setServiceSecret(serviceID, { target, resource })),
+      listResources: () => call(api.listSecrets()),
+      listServices: () => call(api.listServices()),
+      update: (serviceID, target, resource, expected) => call(api.setServiceSecret(serviceID, { target, resource, expected })),
       mapTarget: secretTarget,
       messages: { unavailable: "The replacement secret is no longer available.", replaced: "Rotated", detached: "Secret detached." },
     });

@@ -8,7 +8,7 @@ import { parseEnvironment } from "../compose/environment";
 import { Dialog } from "../components/Dialog";
 import { RegistrySelect } from "../components/RegistrySelect";
 import { TextField } from "../components/TextField";
-import { validStackName } from "../stacks";
+import { validStackName, invalidateStackQueries } from "../stacks";
 
 const ConfigEditor = lazy(() => import("../components/ConfigEditor"));
 
@@ -43,11 +43,7 @@ export function StackNew() {
   const env = parseEnvironment(environment);
   const deploy = useMutation({
     mutationFn: () => call(api.createStack(name, { compose, environment: env.payload, registry_host: registryHost })),
-    onSuccess: () => {
-      for (const key of ["stacks", "stack", "services", "deploys"]) {
-        client.invalidateQueries({ queryKey: [key] });
-      }
-    },
+    onSuccess: () => invalidateStackQueries(client, name),
   });
   const ready = valid && !taken && !env.issues.length && Boolean(compose.trim()) && !deploy.isPending;
 

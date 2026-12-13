@@ -1672,6 +1672,11 @@
       "ResourceAttachmentInputBody": {
         "additionalProperties": false,
         "properties": {
+          "expected": {
+            "description": "Expected current resource ID at this target; send an empty string to require the target to be free, or omit to skip the check",
+            "pattern": "^$|^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$",
+            "type": "string"
+          },
           "resource": {
             "description": "Resource name or ID. Omit to detach the resource at this target",
             "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$",
@@ -1982,6 +1987,10 @@
             "description": "Compose variables, one NAME=value per line; omit to keep saved values, or send an empty string to clear them",
             "type": "string"
           },
+          "expected_revision": {
+            "description": "Expected current revision when updating an existing managed stack",
+            "type": "string"
+          },
           "registry_host": {
             "description": "Saved registry host; omit to keep the current selection, or send an empty string to clear it",
             "maxLength": 255,
@@ -2022,6 +2031,10 @@
             "type": "string"
           },
           "registry_host": {
+            "type": "string"
+          },
+          "revision": {
+            "description": "Revision of the saved Compose configuration; visible to admins only",
             "type": "string"
           },
           "running": {
@@ -2074,6 +2087,10 @@
           },
           "output": {
             "description": "What docker stack deploy printed",
+            "type": "string"
+          },
+          "revision": {
+            "description": "Revision of the saved Compose configuration",
             "type": "string"
           }
         },

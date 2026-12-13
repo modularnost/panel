@@ -3,6 +3,8 @@ package web
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
 	"slices"
 	"time"
@@ -41,6 +43,7 @@ type apiStackDetail struct {
 	Compose        string     `json:"compose,omitempty"`
 	Environment    string     `json:"environment,omitempty" doc:"Saved Compose variables; visible to admins only"`
 	RegistryHost   string     `json:"registry_host,omitempty"`
+	Revision       string     `json:"revision,omitempty" doc:"Revision of the saved Compose configuration; visible to admins only"`
 	UpdatedBy      string     `json:"updated_by,omitempty"`
 	UpdatedAt      *time.Time `json:"updated_at,omitempty"`
 	LastDeployAt   *time.Time `json:"last_deploy_at,omitempty"`
@@ -125,6 +128,10 @@ type deployListOutput struct {
 	Body []apiDeploy `nullable:"false"`
 }
 
+func stackRevision(s store.Stack) string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(s.Compose+"\x00"+s.Environment+"\x00"+s.RegistryHost)))
+}
+
 func (s *Server) registerStacks(api huma.API, viewer huma.Middlewares) {
 	huma.Register(api, huma.Operation{
 		OperationID: "list-stacks", Method: http.MethodGet, Path: "/api/v1/stacks",
@@ -195,6 +202,7 @@ func (s *Server) registerStacks(api huma.API, viewer huma.Middlewares) {
 				detail.Compose = stored.Compose
 				detail.Environment = stored.Environment
 				detail.RegistryHost = stored.RegistryHost
+				detail.Revision = stackRevision(stored)
 			}
 			detail.UpdatedBy = stored.UpdatedBy
 			detail.UpdatedAt = &stored.UpdatedAt

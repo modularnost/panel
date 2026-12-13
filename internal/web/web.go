@@ -188,9 +188,8 @@ type traefikForm struct {
 func router(name string) string    { return "traefik.http.routers." + name }
 func lbService(name string) string { return "traefik.http.services." + name }
 
-func (s *Server) findService(ctx context.Context, id string) (docker.Service, bool) {
-	sv, found, err := s.Docker.Service(ctx, id)
-	return sv, found && err == nil
+func (s *Server) findService(ctx context.Context, id string) (docker.Service, bool, error) {
+	return s.Docker.Service(ctx, id)
 }
 
 func traefikFrom(sv docker.Service) traefikForm {

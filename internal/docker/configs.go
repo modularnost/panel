@@ -97,6 +97,10 @@ func (c *Client) configReference(ctx context.Context, id string) (swarm.Config, 
 }
 
 func (c *Client) SetServiceConfig(ctx context.Context, service, target, id string) error {
+	return c.SetServiceConfigIfUnchanged(ctx, service, target, id, nil)
+}
+
+func (c *Client) SetServiceConfigIfUnchanged(ctx context.Context, service, target, id string, expected *string) error {
 	if !validAttachmentTarget(target, true) {
 		return fmt.Errorf("%w: expected an absolute container file path", errdefs.ErrInvalidArgument)
 	}
@@ -108,28 +112,34 @@ func (c *Client) SetServiceConfig(ctx context.Context, service, target, id strin
 			return err
 		}
 	}
-	return c.updateAttachment(ctx, service, func(spec *swarm.ContainerSpec) bool {
+	return c.updateAttachment(ctx, service, func(spec *swarm.ContainerSpec) (bool, error) {
 		for i, ref := range spec.Configs {
 			if ref == nil || ref.File == nil || path.Join("/", ref.File.Name) != target {
 				continue
 			}
+			if expected != nil && ref.ConfigID != *expected {
+				return false, fmt.Errorf("%w: config changed at target", errdefs.ErrConflict)
+			}
 			if ref.ConfigID == config.ID {
-				return false
+				return false, nil
 			}
 			if id == "" {
 				spec.Configs = append(spec.Configs[:i], spec.Configs[i+1:]...)
 			} else {
 				ref.ConfigID, ref.ConfigName = config.ID, config.Spec.Name
 			}
-			return true
+			return true, nil
+		}
+		if expected != nil && *expected != "" {
+			return false, fmt.Errorf("%w: config changed at target", errdefs.ErrConflict)
 		}
 		if id == "" {
-			return false
+			return false, nil
 		}
 		spec.Configs = append(spec.Configs, &swarm.ConfigReference{
 			ConfigID: config.ID, ConfigName: config.Spec.Name,
 			File: &swarm.ConfigReferenceFileTarget{Name: target, UID: "0", GID: "0", Mode: 0444},
 		})
-		return true
+		return true, nil
 	})
 }

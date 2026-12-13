@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -1215,5 +1216,143 @@ func TestAPIUpdateApplyRefusesWhatTheCheckDidNotList(t *testing.T) {
 	// No release check ran, so no version is one the panel may move to.
 	if status, resp := send(t, c, "POST", base+"/api/v1/updates/apply", j, body); status != 422 {
 		t.Errorf("admin, unlisted version: %d %v", status, resp)
+	}
+}
+
+func TestFindServicePropagatesDockerErrors(t *testing.T) {
+	daemon := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/_ping":
+			w.Header().Set("API-Version", "1.51")
+		case r.Method == http.MethodGet && r.URL.Path == "/v1.51/services/broken":
+			http.Error(w, `{"message":"daemon error"}`, http.StatusInternalServerError)
+		case r.Method == http.MethodGet && r.URL.Path == "/v1.51/services/missing":
+			http.Error(w, `{"message":"service missing not found"}`, http.StatusNotFound)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer daemon.Close()
+	t.Setenv("DOCKER_HOST", daemon.URL)
+	t.Setenv("DOCKER_API_VERSION", "")
+	t.Setenv("DOCKER_TLS_VERIFY", "")
+	t.Setenv("DOCKER_CERT_PATH", "")
+	dk, err := docker.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dk.Close()
+
+	srv := &Server{Docker: dk}
+	mod := modules.Module{Name: "testmod"}
+
+	for _, tc := range []struct {
+		name    string
+		service string
+		want    int
+	}{
+		{"docker error returns 502", "broken", http.StatusBadGateway},
+		{"missing service returns 404", "missing", http.StatusNotFound},
+	} {
+		t.Run("update/"+tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, "/api/modules/v1/services/"+tc.service+"/update", nil)
+			req.SetPathValue("name", tc.service)
+			rec := httptest.NewRecorder()
+			srv.apiUpdateService(rec, req, mod)
+			if rec.Code != tc.want {
+				t.Fatalf("got %d, want %d (%s)", rec.Code, tc.want, rec.Body.String())
+			}
+		})
+		t.Run("image/"+tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, "/api/modules/v1/services/"+tc.service+"/image", strings.NewReader(`{"tag":"v2"}`))
+			req.SetPathValue("name", tc.service)
+			rec := httptest.NewRecorder()
+			srv.apiSetServiceImage(rec, req, mod)
+			if rec.Code != tc.want {
+				t.Fatalf("got %d, want %d (%s)", rec.Code, tc.want, rec.Body.String())
+			}
+		})
+	}
+}
+
+func TestStackDeploySaveAndRevisionConflict(t *testing.T) {
+	dir := t.TempDir()
+	if runtime.GOOS == "windows" {
+		if err := os.WriteFile(filepath.Join(dir, "docker.bat"), []byte("@echo off\r\nexit /b 0\r\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		if err := os.WriteFile(filepath.Join(dir, "docker"), []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", dir)
+
+	db, err := store.Open(filepath.Join(dir, "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	admin, err := db.CreateUser("admin", "admin-password", store.RoleAdmin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, _, err := db.CreateToken(admin.ID, "test-admin", "", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := (&Server{DB: db, Docker: &docker.Client{}}).Routes()
+
+	doReq := func(method, path, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		return rec
+	}
+
+	// 1. Successful PUT persists stack and records success.
+	rec := doReq(http.MethodPut, "/api/v1/stacks/shop", `{"compose":"services:\n  web:\n    image: nginx\n","environment":"TAG=1"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("initial deploy: %d %s", rec.Code, rec.Body.String())
+	}
+	stored, ok, err := db.Stack("shop")
+	if err != nil || !ok || stored.Environment != "TAG=1" {
+		t.Fatalf("stored stack mismatch: ok=%v err=%v stack=%+v", ok, err, stored)
+	}
+	events, err := db.RecentDeploys(5, 0)
+	if err != nil || len(events) != 1 || events[0].Status != "success" {
+		t.Fatalf("expected 1 success deploy, got err=%v events=%+v", err, events)
+	}
+
+	// 2. Stale expected_revision returns 409 Conflict before calling Docker.
+	rec = doReq(http.MethodPut, "/api/v1/stacks/shop", `{"compose":"services:\n  web:\n    image: nginx:2\n","expected_revision":"stale"}`)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("stale revision: got %d, want 409 (%s)", rec.Code, rec.Body.String())
+	}
+
+	// 3. Matching expected_revision succeeds.
+	rev := stackRevision(stored)
+	rec = doReq(http.MethodPut, "/api/v1/stacks/shop", `{"compose":"services:\n  web:\n    image: nginx:2\n","expected_revision":"`+rev+`"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("matching revision: got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	// 4. SQLite failure after Docker deploy succeeds must NOT record history=success.
+	if _, err := db.Exec(`CREATE TRIGGER reject_stack_insert BEFORE INSERT ON stacks BEGIN SELECT RAISE(ABORT, 'save failed'); END;`); err != nil {
+		t.Fatal(err)
+	}
+	rec = doReq(http.MethodPut, "/api/v1/stacks/failstack", `{"compose":"services:\n  web:\n    image: nginx\n"}`)
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("save failure: got %d, want 500 (%s)", rec.Code, rec.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || errorCode(body) != "stack_save_failed" {
+		t.Fatalf("expected stack_save_failed, got %v", body)
+	}
+	events, err = db.RecentDeploys(1, 0)
+	if err != nil || len(events) != 1 || events[0].StackName != "failstack" || events[0].Status != "failed" {
+		t.Fatalf("expected failed deploy event for failstack, got err=%v events=%+v", err, events)
 	}
 }

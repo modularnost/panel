@@ -188,26 +188,10 @@ func (s *Server) changeServiceNetworks(ctx context.Context, in *struct {
 		out.Body.Compose = compose
 		return out, nil
 	}
-	values, err := docker.ParseStackEnvironment(stored.Environment)
-	if err != nil {
-		return nil, problem(http.StatusUnprocessableEntity, "invalid_input", err.Error())
-	}
-	auth, err := s.registryCredentials(stored.RegistryHost)
-	if err != nil {
-		return nil, err
-	}
 	me, _ := ctx.Value(ctxKey{}).(store.User)
-	finish, _ := s.DB.StartDeploy(store.DeployEvent{StackName: state.Stack, Source: "api", TriggeredBy: me.Username})
-	deployCtx, cancel := deployContext(ctx)
-	defer cancel()
-	_, err = s.Docker.DeployStack(deployCtx, stored.Name, compose, values, auth)
-	finish("", "", err)
-	if err != nil {
-		return nil, backendProblem(http.StatusBadGateway, "deploy_failed", err)
-	}
-	stored.Compose, stored.UpdatedBy = compose, me.Username
-	if err := s.DB.SaveStack(stored); err != nil {
-		return nil, backendProblem(http.StatusInternalServerError, "internal", err)
+	stored.Compose = compose
+	if _, err := s.deployManagedStack(ctx, stored, me.Username); err != nil {
+		return nil, err
 	}
 	return out, nil
 }

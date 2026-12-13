@@ -202,7 +202,7 @@ export function VolumeDetail() {
   const nodes = useQuery({ queryKey: ["nodes"], queryFn: () => call(api.listNodes()) });
   const detail = useQuery({
     queryKey: ["volumes", node, name],
-    queryFn: () => call(api.getNodeVolume(node, name)),
+    queryFn: ({ signal }) => call(api.getNodeVolume(node, name, { signal })),
   });
   const hostname = nodes.data?.find(n => n.id === node)?.hostname ?? node;
   const remove = useMutation({
