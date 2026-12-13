@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { api, call } from "../api/client";
 import type { Service, Volume } from "../api/generated";
 import { atLeast, useMe } from "../auth";
@@ -41,6 +41,7 @@ type VolumeDetailViewProps = {
 };
 
 export function VolumeDetailView(props: VolumeDetailViewProps) {
+  const { search } = useLocation();
   const v = props.volume;
   const serviceIDs = new Map(props.services.map((s) => [s.name, s.id]));
   const attachable = props.services.filter((s) => s.mode !== "global" && s.mode !== "global-job");
@@ -49,7 +50,7 @@ export function VolumeDetailView(props: VolumeDetailViewProps) {
 
   return (
     <>
-      <p><Link to="/volumes">Volumes</Link></p>
+      <p><Link to={{ pathname: "/volumes", search }}>Volumes</Link></p>
       {props.loading && <p>Loading…</p>}
       {props.error && <p className="error" role="alert">{props.error}</p>}
       {v && (
@@ -144,6 +145,7 @@ export function VolumeDetail() {
   const admin = atLeast(useMe().data?.role, "admin");
   const client = useQueryClient();
   const navigate = useNavigate();
+  const { search } = useLocation();
   const { confirm } = useDialogs();
   const [serviceID, setServiceID] = useState("");
   const [target, setTarget] = useState("");
@@ -176,7 +178,7 @@ export function VolumeDetail() {
     mutationFn: () => call(api.removeNodeVolume(node, name)),
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: ["volumes", node] });
-      navigate("/volumes", { replace: true });
+      navigate({ pathname: "/volumes", search }, { replace: true });
     },
   });
 

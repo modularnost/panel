@@ -740,36 +740,26 @@ pre {
   font-size: 11px;
   line-height: 16px;
 }
-.network-inventory .muted a:not(:hover, :focus-visible) {
+.inventory-table .muted a:not(:hover, :focus-visible) {
   color: inherit;
   text-decoration: underline;
   text-underline-offset: 2px;
   text-decoration-color: var(--md-sys-color-outline);
 }
-.table:has(> .network-inventory) { container-type: inline-size; }
-.network-inventory, .network-services, .network-endpoints {
+.table:has(> .inventory-table) { container-type: inline-size; }
+.volume-count { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.inventory-table, .network-services, .network-endpoints {
   table-layout: fixed;
   overflow-wrap: anywhere;
 }
-:is(.network-inventory, .network-services) a:not(:hover, :focus-visible) { text-decoration: none; }
-.network-inventory thead th:first-child { width: 46%; }
-.network-inventory thead th:last-child { width: 28%; }
-.network-name {
-  display: flex;
-  align-items: center;
-  padding-inline-start: 38px;
-}
-.network-name .btn {
-  flex: none;
-  width: 44px;
-  height: 44px;
-  margin: -4px 6px -4px -50px;
-}
-.network-name [aria-expanded="true"] .icon { transform: rotate(90deg); }
-.network-name .muted { font-weight: 400; }
-.network-name div.muted { margin-top: 2px; }
-.network-inventory tr:has(+ .stack-child) > *,
-:is(.network-inventory, .network-services, .network-endpoints) tbody tr:last-child > * { border-bottom: none; }
+:is(.inventory-table, .network-services) a:not(:hover, :focus-visible) { text-decoration: none; }
+.inventory-table thead th:first-child { width: 40%; }
+.inventory-table thead th:last-child { width: 36%; }
+.network-list thead th:first-child { width: 34%; }
+.network-list thead th:last-child { width: max(7.5rem, 14%); }
+.inventory-table tbody th .muted { font-weight: 400; margin-top: 2px; }
+.compact-subnets { display: none; }
+:is(.inventory-table, .network-services, .network-endpoints) tbody tr:last-child > * { border-bottom: none; }
 .network-title { display: flex; align-items: center; gap: 12px; }
 .network-title h1 { margin: 0; overflow-wrap: anywhere; }
 .network-summary {
@@ -801,13 +791,13 @@ pre {
 .network-endpoints thead th.mac_address { width: 11rem; }
 .network-endpoints thead th.endpoint-node { width: 17%; }
 @container (width < 560px) {
-  .network-inventory tr:not(.stack-child) :is(td, th, .sort-header > .btn) { padding-inline: 5px; }
-  .network-inventory thead th.sort-header { padding: 0; }
-  .network-inventory .sort-header > .btn { gap: 0; }
-  .network-inventory thead th:first-child { width: 42%; }
-  .network-inventory thead th:last-child { width: 31%; }
-  .network-name { padding-inline-start: 24px; }
-  .network-name .btn { width: 36px; margin-inline: -32px -4px; }
+  .inventory-table tr :is(td, th, .sort-header > .btn) { padding-inline: 5px; }
+  .inventory-table thead th.sort-header { padding: 0; }
+  .inventory-table .sort-header > .btn { gap: 0; }
+  .inventory-table thead th:first-child { width: 39%; }
+  .inventory-table thead th:last-child { width: 33%; }
+  .network-list :is(th, td):nth-child(3) { display: none; }
+  .compact-subnets { display: block; font-weight: 400; }
 }
 @container (width < 44rem) {
   .network-endpoints thead { position: absolute; clip-path: inset(50%); }

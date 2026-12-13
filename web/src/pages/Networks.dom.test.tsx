@@ -62,7 +62,7 @@ test("network details identify the endpoint source, omit empty columns and copy 
   }
 });
 
-test("networks keep the panel visible, expand services and find hidden subnets", async () => {
+test("networks keep the panel visible, count services and find hidden subnets", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const client = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
   client.setQueryData(["me"], { role: "admin" });
@@ -84,15 +84,13 @@ test("networks keep the panel visible, expand services and find hidden subnets",
     await act(() => root.render(
       <QueryClientProvider client={client}><MemoryRouter><Networks /></MemoryRouter></QueryClientProvider>,
     ));
-    expect(host.querySelectorAll("thead th")).toHaveLength(3);
+    expect(host.querySelectorAll("thead th")).toHaveLength(4);
     expect(host.querySelector("thead th:nth-child(2)")?.textContent).toBe("Scope");
     expect(host.querySelector("tbody td")?.textContent).toBe("Swarm");
-    expect(host.querySelector(".network-name a[href='/stacks/ops']")).not.toBeNull();
+    expect(host.querySelector("tbody th a[href='/stacks/ops']")).not.toBeNull();
     expect(host.querySelectorAll("tbody tr")).toHaveLength(1);
-    await act(() => host.querySelector<HTMLButtonElement>("tbody button")!.click());
-    expect(host.querySelector(".stack-child a")?.getAttribute("href")).toBe("/services/web/networks");
-    expect(host.querySelectorAll('a[href="/stacks/ops"]')).toHaveLength(1);
-    expect(host.querySelector('.stack-child a[href="/stacks/shop"]')?.textContent).toBe("shop");
+    expect(host.querySelector("tbody button")).toBeNull();
+    expect(host.querySelector("tbody td:last-child")?.textContent).toBe("2");
     expect(host.querySelector(".list-tools md-switch")).not.toBeNull();
     const input = host.querySelector("input")!;
     await act(() => {
