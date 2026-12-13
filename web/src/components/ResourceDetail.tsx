@@ -2,27 +2,41 @@ import { useEffect, useId, useState } from "react";
 import { Button } from "./Button";
 import { Icon } from "./Icon";
 
-export function ResourceID({ id, resource }: { id: string; resource: string }) {
+export function CopyResourceValue({ value, label, manualHint, onManual }: {
+  value: string;
+  label: string;
+  manualHint: string;
+  onManual?: () => void;
+}) {
   const [status, setStatus] = useState<"idle" | "copied" | "manual">("idle");
   useEffect(() => {
     if (status !== "copied") return;
     const timer = setTimeout(() => setStatus("idle"), 2000);
     return () => clearTimeout(timer);
   }, [status]);
+  return <>
+    <Button variant="icon" aria-label={label} title={label} onClick={async () => {
+      try {
+        await navigator.clipboard.writeText(value);
+        setStatus("copied");
+      } catch {
+        setStatus("manual");
+        onManual?.();
+      }
+    }}>
+      <Icon name={status === "copied" ? "check" : "content_copy"} size={18} />
+    </Button>
+    <span className="muted" role="status">{status === "copied" ? "Copied" : status === "manual" ? manualHint : ""}</span>
+  </>;
+}
+
+export function ResourceID({ id, resource }: { id: string; resource: string }) {
+  const [expanded, setExpanded] = useState(false);
   return (
     <dd className="resource-id">
-      <code className="mono" title={id}>{status === "manual" || id.length <= 12 ? id : id.slice(0, 12) + "…"}</code>
-      <Button variant="icon" aria-label={`Copy full ${resource} ID`} title={`Copy full ${resource} ID`} onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(id);
-          setStatus("copied");
-        } catch {
-          setStatus("manual");
-        }
-      }}>
-        <Icon name={status === "copied" ? "check" : "content_copy"} size={18} />
-      </Button>
-      <span className="muted" role="status">{status === "copied" ? "Copied" : status === "manual" ? "Select the full ID to copy it." : ""}</span>
+      <code className="mono" title={id}>{expanded || id.length <= 12 ? id : id.slice(0, 12) + "…"}</code>
+      <CopyResourceValue value={id} label={`Copy full ${resource} ID`}
+        manualHint="Select the full ID to copy it." onManual={() => setExpanded(true)} />
     </dd>
   );
 }

@@ -812,20 +812,20 @@ pre {
   }
 }
 
-/* Secrets */
-.inventory-table.secret-list thead th:last-child { width: max(12rem, 24%); }
-.secret-date { display: none; }
+/* Configs and secrets */
+.inventory-table.resource-list thead th:last-child { width: max(12rem, 24%); }
+.resource-date { display: none; }
 @container (width < 36rem) {
-  .inventory-table.secret-list thead th:first-child { width: 56%; }
-  .secret-list tr > :last-child { display: none; }
-  .secret-date { display: block; }
+  .inventory-table.resource-list thead th:first-child { width: 56%; }
+  .resource-list tr > :last-child { display: none; }
+  .resource-date { display: block; }
 }
-.form.secret-form { width: min(23rem, 100%); margin: 0; }
-.secret-form md-outlined-text-field { width: 100%; min-width: 0; }
-.secret-form p { margin: 0; }
-.secret-form .segmented { align-self: stretch; }
-.secret-form .segmented label { flex: 1; text-align: center; }
-.secret-file {
+.form.resource-form { width: min(23rem, 100%); margin: 0; }
+.resource-form md-outlined-text-field { width: 100%; min-width: 0; }
+.resource-form p { margin: 0; }
+.resource-form .segmented { align-self: stretch; }
+.resource-form .segmented label { flex: 1; text-align: center; }
+.resource-file {
   position: relative;
   display: flex;
   align-items: center;
@@ -833,8 +833,8 @@ pre {
   gap: 12px;
   cursor: pointer;
 }
-.secret-file input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-.secret-file span:first-of-type {
+.resource-file input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.resource-file span:first-of-type {
   flex: none;
   padding: 10px 16px;
   background: var(--md-sys-color-secondary-container);
@@ -842,25 +842,25 @@ pre {
   border-radius: var(--md-sys-shape-full);
   font: var(--md-sys-typescale-label-large);
 }
-.secret-file .muted { overflow-wrap: anywhere; }
-.secret-file:focus-within span:first-of-type { outline: 2px solid var(--md-sys-color-primary); outline-offset: 2px; }
+.resource-file .muted { overflow-wrap: anywhere; }
+.resource-file:focus-within span:first-of-type { outline: 2px solid var(--md-sys-color-primary); outline-offset: 2px; }
 
-/* Secret attachments */
-.secret-form { overflow-wrap: anywhere; }
-.secret-form md-outlined-select { min-width: 0; width: 100%; }
-.secret-choices { margin: 0; padding: 0; border: 0; min-width: 0; }
-.secret-choices legend { padding: 0; font: var(--md-sys-typescale-label-large); }
-.secret-choices label { display: flex; align-items: center; gap: 12px; min-height: 48px; padding-block: 4px; cursor: pointer; }
-.secret-choices input { width: 18px; height: 18px; flex: none; margin: 0; accent-color: var(--md-sys-color-primary); }
-.secret-choices code { display: block; color: var(--md-sys-color-on-surface-variant); white-space: normal; }
-.secret-attachments thead th:last-child { width: 4rem; }
-.secret-row-action > .btn.icon { margin-block: -12px; }
+/* Resource attachments */
+.resource-form { overflow-wrap: anywhere; }
+.resource-form md-outlined-select { min-width: 0; width: 100%; }
+.resource-choices { margin: 0; padding: 0; border: 0; min-width: 0; }
+.resource-choices legend { padding: 0; font: var(--md-sys-typescale-label-large); }
+.resource-choices label { display: flex; align-items: center; gap: 12px; min-height: 48px; padding-block: 4px; cursor: pointer; }
+.resource-choices input { width: 18px; height: 18px; flex: none; margin: 0; accent-color: var(--md-sys-color-primary); }
+.resource-choices code { display: block; color: var(--md-sys-color-on-surface-variant); white-space: normal; }
+.resource-attachments thead th:last-child { width: 4rem; }
+.resource-row-action > .btn.icon { margin-block: -12px; }
 @container (width < 44rem) {
-  .secret-attachments tbody tr { position: relative; }
-  .secret-attachments tbody th { padding-inline-end: 48px; }
-  .secret-attachments tbody td.secret-row-action { position: absolute; inset: 0 0 auto auto; display: block; }
-  .secret-row-action > .btn.icon { margin-block: 0; }
-  .secret-attachments td.secret-row-action::before { content: none; }
+  .resource-attachments tbody tr { position: relative; }
+  .resource-attachments tbody th { padding-inline-end: 48px; }
+  .resource-attachments tbody td.resource-row-action { position: absolute; inset: 0 0 auto auto; display: block; }
+  .resource-row-action > .btn.icon { margin-block: 0; }
+  .resource-attachments td.resource-row-action::before { content: none; }
 }
 
 /* Resource details */
@@ -877,8 +877,8 @@ pre {
   overflow-wrap: anywhere;
 }
 @supports (position-anchor: --resource-trigger) {
-  :is(.resource-title, .secret-row-action) { anchor-scope: --resource-trigger; }
-  :is(.resource-title, .secret-row-action) > .btn.icon { anchor-name: --resource-trigger; }
+  :is(.resource-title, .resource-row-action) { anchor-scope: --resource-trigger; }
+  :is(.resource-title, .resource-row-action) > .btn.icon { anchor-name: --resource-trigger; }
   .resource-actions { position-anchor: --resource-trigger; inset: auto; top: anchor(bottom); right: anchor(right); margin: 0; position-try-fallbacks: flip-block; }
 }
 .resource-actions .btn.text:enabled { color: var(--md-sys-color-error); }
@@ -899,6 +899,18 @@ pre {
 .resource-services .actions { margin: 0; }
 .resource-services h2, .volume-attach p { margin: 0; }
 .resource-mounts code { white-space: normal; }
+.config-title { flex-wrap: wrap; }
+.config-title h1 { flex: 1 1 auto; }
+.config-title > .btn:not(.icon) { margin-inline-start: auto; }
+.config-title > .btn.icon { margin-inline-start: 0; }
+.config-contents { margin-bottom: 32px; }
+.config-contents .config-content { margin: 0; }
+.config-contents .actions { gap: 4px; flex-wrap: wrap; }
+.config-contents .actions [role="status"]:empty { display: none; }
+@container (width < 30rem) {
+  .config-title > .btn:not(.icon) { order: 1; margin-inline-start: 0; }
+  .config-title h1 { flex-basis: calc(100% - 56px); }
+}
 .volume-review { display: grid; gap: 12px; }
 .volume-attach :is(md-outlined-select, md-outlined-text-field) { min-width: 0; width: 100%; }
 .volume-attach .volume-note { color: var(--md-sys-color-on-surface-variant); font: var(--md-sys-typescale-body-medium); }
