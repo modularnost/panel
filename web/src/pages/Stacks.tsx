@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Fragment, useState } from "react";
 import { Link } from "react-router";
 import { api, call, retryableQueryError } from "../api/client";
 import { RefreshWarning } from "../components/RefreshWarning";
@@ -9,17 +9,13 @@ import { Icon } from "../components/Icon";
 import { Button, LinkButton } from "../components/Button";
 import { Table } from "../components/Table";
 import { sortRows, useTableSort } from "../components/TableSort";
-import { formatTime } from "../format";
+import { RelativeTime, StackHint, useClock } from "../components/RelativeTime";
 import type { Stack } from "../api/generated";
 
 export function Stacks() {
   const me = useMe();
   const [expanded, setExpanded] = useState("");
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(timer);
-  }, []);
+  const now = useClock();
   const sort = useTableSort<Stack>({
     name: (s) => s.name, replicas: (s) => s.running,
     deploy: (s) => s.last_deploy_at ? Date.parse(s.last_deploy_at) : undefined,
@@ -82,7 +78,7 @@ export function Stacks() {
                     {s.running}/{s.desired}
                   </Chip>
                 </td>
-                <td><StackTime value={s.last_deploy_at} now={now} /></td>
+                <td><RelativeTime value={s.last_deploy_at} now={now} /></td>
               </tr>
               {expanded === s.name && <ExpandedStack name={s.name} now={now} />}
               </Fragment>
@@ -123,69 +119,9 @@ function ExpandedStack({ name, now }: { name: string; now: number }) {
           <td>
             <Chip tone={service.healthy ? "ok" : "bad"}>{service.running}/{service.desired}</Chip>
           </td>
-          <td><StackTime value={service.swarm_updated_at} now={now} updated /></td>
+          <td><RelativeTime value={service.swarm_updated_at} now={now} updated /></td>
         </tr>
       ))}
     </>
-  );
-}
-
-function StackTime({ value, now, updated }: { value?: string | null; now: number; updated?: boolean }) {
-  if (!value) return <span className="stack-unknown">Unknown</span>;
-  const minutes = Math.floor((now - Date.parse(value)) / 60_000);
-  const relative = minutes < 1 ? "just now" : minutes < 60 ? `${minutes}m ago`
-    : minutes < 1440 ? `${Math.floor(minutes / 60)}h ago` : `${Math.floor(minutes / 1440)}d ago`;
-  return (
-    <StackHint label={updated ? `Updated ${relative}` : relative}>
-      <time dateTime={value}>{formatTime(value)}</time>
-    </StackHint>
-  );
-}
-
-function StackHint({ label, children }: { label: string; children: ReactNode }) {
-  const id = useId();
-  const tip = useRef<HTMLSpanElement>(null);
-
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    if (!open) return;
-    const hide = () => tip.current?.hidePopover();
-    window.addEventListener("scroll", hide, true);
-    window.addEventListener("resize", hide);
-    return () => {
-      window.removeEventListener("scroll", hide, true);
-      window.removeEventListener("resize", hide);
-    };
-  }, [open]);
-
-  function show(button: HTMLButtonElement) {
-    const popup = tip.current!;
-    const anchor = button.getBoundingClientRect();
-    popup.showPopover();
-    const left = anchor.left + (anchor.width - popup.offsetWidth) / 2;
-    popup.style.left = `${Math.max(8, Math.min(left, document.documentElement.clientWidth - popup.offsetWidth - 8))}px`;
-    popup.style.top = `${anchor.top >= popup.offsetHeight + 8 ? anchor.top - popup.offsetHeight : anchor.bottom}px`;
-  }
-
-  return (
-    <span onPointerLeave={(event) => {
-      if (event.pointerType === "mouse") tip.current?.hidePopover();
-    }}>
-      <button type="button" className="stack-hint" aria-describedby={id}
-        onPointerEnter={(event) => {
-          if (event.pointerType === "mouse") show(event.currentTarget);
-        }}
-        onFocus={(event) => {
-          if (event.currentTarget.matches(":focus-visible")) show(event.currentTarget);
-        }}
-        onClick={(event) => show(event.currentTarget)}
-        onBlur={() => tip.current?.hidePopover()}>
-        {label}
-      </button>
-      <span ref={tip} id={id} role="tooltip" popover="auto" className="stack-tooltip"
-        onToggle={(event) => setOpen(event.newState === "open")}>
-        {children}
-      </span>
-    </span>
   );
 }
