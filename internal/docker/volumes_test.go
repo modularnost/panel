@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/moby/moby/api/types/mount"
 )
 
 func TestLocalVolumesSkipsAnonymousVolumes(t *testing.T) {
@@ -40,5 +42,20 @@ func TestLocalVolumesSkipsAnonymousVolumes(t *testing.T) {
 	}
 	if len(got) != 1 || got[0].Name != "panel_panel-data" {
 		t.Fatalf("expected only named volumes, got %+v", got)
+	}
+}
+
+func TestExpectedVolumeMount(t *testing.T) {
+	mounts := []mount.Mount{{Type: mount.TypeVolume, Source: "db", Target: "/data", ReadOnly: true}}
+	if !matchesMount(mounts, "/new", &ExpectedMount{}) || !matchesMount(mounts, "/data", &ExpectedMount{Name: "db", ReadOnly: true}) {
+		t.Fatal("matching state rejected")
+	}
+	for _, expected := range []ExpectedMount{{}, {Name: "other", ReadOnly: true}, {Name: "db"}} {
+		if matchesMount(mounts, "/data", &expected) {
+			t.Fatalf("accepted stale mount: %+v", expected)
+		}
+	}
+	if matchesMount(nil, "/data", &ExpectedMount{Name: "db"}) {
+		t.Fatal("accepted removed mount")
 	}
 }

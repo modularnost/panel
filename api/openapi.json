@@ -465,6 +465,22 @@
         ],
         "type": "object"
       },
+      "ExpectedMount": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "read_only": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "read_only"
+        ],
+        "type": "object"
+      },
       "FirewallPeer": {
         "additionalProperties": false,
         "properties": {
@@ -1882,6 +1898,9 @@
       "ServiceVolumeInputBody": {
         "additionalProperties": false,
         "properties": {
+          "expected": {
+            "$ref": "#/components/schemas/ExpectedMount"
+          },
           "name": {
             "maxLength": 63,
             "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$",
@@ -2536,11 +2555,20 @@
             },
             "type": "object"
           },
+          "mounts": {
+            "items": {
+              "$ref": "#/components/schemas/VolumeMount"
+            },
+            "type": "array"
+          },
           "name": {
             "type": "string"
           },
           "node": {
             "type": "string"
+          },
+          "panel_volume": {
+            "type": "boolean"
           },
           "services": {
             "items": {
@@ -2554,6 +2582,33 @@
           "services",
           "name",
           "driver"
+        ],
+        "type": "object"
+      },
+      "VolumeMount": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "read_only": {
+            "type": "boolean"
+          },
+          "service": {
+            "type": "string"
+          },
+          "stack": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "service",
+          "id",
+          "target",
+          "read_only"
         ],
         "type": "object"
       },
