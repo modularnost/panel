@@ -1,5 +1,6 @@
+import { ResourceID } from "../components/ResourceDetail";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useEffect, useState, type FormEvent } from "react";
+import { Fragment, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { api, call } from "../api/client";
 import { Icon } from "../components/Icon";
@@ -141,31 +142,6 @@ function networkPath(id: string, nodeID = "") {
   return nodeID ? `/networks/node/${nodeID}/${id}` : `/networks/${id}`;
 }
 
-function NetworkID({ id }: { id: string }) {
-  const [status, setStatus] = useState<"idle" | "copied" | "manual">("idle");
-  useEffect(() => {
-    if (status !== "copied") return;
-    const timer = setTimeout(() => setStatus("idle"), 2000);
-    return () => clearTimeout(timer);
-  }, [status]);
-  return (
-    <dd className="network-id">
-      <code className="mono" title={id}>{status === "manual" || id.length <= 12 ? id : id.slice(0, 12) + "…"}</code>
-      <Button variant="icon" aria-label="Copy full network ID" title="Copy full network ID" onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(id);
-          setStatus("copied");
-        } catch {
-          setStatus("manual");
-        }
-      }}>
-        <Icon name={status === "copied" ? "check" : "content_copy"} size={18} />
-      </Button>
-      <span className="muted" role="status">{status === "copied" ? "Copied" : status === "manual" ? "Select the full ID to copy it." : ""}</span>
-    </dd>
-  );
-}
-
 function NetworkFlag({ label, enabled }: { label: string; enabled: boolean }) {
   const value = enabled ? "Yes" : "No";
   return (
@@ -228,7 +204,7 @@ export function NetworkDetail() {
               <dt>Scope</dt><dd>{node ? "Local" : "Swarm"}</dd>
               {node && <><dt>Node</dt><dd>{nodeName}</dd></>}
               {n.stack && <><dt>Stack</dt><dd>{stackLink(n.stack)}</dd></>}
-              <dt>Network ID</dt><NetworkID key={n.id} id={n.id} />
+              <dt>Network ID</dt><ResourceID resource="network" key={n.id} id={n.id} />
             </dl>
           </section>
           <section>

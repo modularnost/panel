@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { secretTarget } from "./Secrets";
+import { filterSecrets, secretInputError, secretRows, secretTarget } from "./Secrets";
 import { encodeResourceData, isStandaloneService } from "../swarmResources";
 
 describe("manual secret changes", () => {
@@ -36,5 +36,28 @@ describe("encodeResourceData", () => {
     }
     const decoded = Uint8Array.from(atob(encodeResourceData(bytes)), (char) => char.charCodeAt(0));
     expect(decoded).toEqual(bytes);
+  });
+});
+
+describe("secret inventory", () => {
+  const base = { name: "db-key", id: "key", created_at: "2026-12-01T12:00:00Z" };
+  const rows = secretRows([
+    { ...base, attachments: ["worker", "app", "worker", "cache"].map((service, i) => ({ service, target: String(i) })) },
+    { ...base, id: "other", name: "unused", attachments: [] },
+  ]);
+
+  it("counts unique services and searches beyond the two visible names", () => {
+    expect(rows[0].services).toEqual(["app", "cache", "worker"]);
+    expect(filterSecrets(rows, " WORKER ", "attached")).toEqual([rows[0]]);
+    expect(filterSecrets(rows, "DB-", "")).toEqual([rows[0]]);
+    expect(filterSecrets(rows, "app", "none")).toEqual([]);
+    expect(filterSecrets(rows, "", "none")).toEqual([rows[1]]);
+  });
+
+  it("distinguishes empty text and file inputs and accepts exactly 500 KiB", () => {
+    expect(secretInputError(0, false)).toMatch(/value/);
+    expect(secretInputError(0, true)).toMatch(/file/);
+    expect(secretInputError(512000, true)).toBeUndefined();
+    expect(secretInputError(512001, false)).toMatch(/500 KiB/);
   });
 });
