@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { filterSecrets, secretInputError, secretRows, secretTarget } from "./Secrets";
+import { secretInputError, secretTarget } from "./Secrets";
+import { filterResources, resourceRows } from "../components/ResourceInventory";
 import { encodeResourceData, isStandaloneService } from "../swarmResources";
 
 describe("manual secret changes", () => {
@@ -41,17 +42,17 @@ describe("encodeResourceData", () => {
 
 describe("secret inventory", () => {
   const base = { name: "db-key", id: "key", created_at: "2026-12-01T12:00:00Z" };
-  const rows = secretRows([
+  const rows = resourceRows([
     { ...base, attachments: ["worker", "app", "worker", "cache"].map((service, i) => ({ service, target: String(i) })) },
     { ...base, id: "other", name: "unused", attachments: [] },
   ]);
 
   it("counts unique services and searches beyond the two visible names", () => {
     expect(rows[0].services).toEqual(["app", "cache", "worker"]);
-    expect(filterSecrets(rows, " WORKER ", "attached")).toEqual([rows[0]]);
-    expect(filterSecrets(rows, "DB-", "")).toEqual([rows[0]]);
-    expect(filterSecrets(rows, "app", "none")).toEqual([]);
-    expect(filterSecrets(rows, "", "none")).toEqual([rows[1]]);
+    expect(filterResources(rows, " WORKER ", "attached")).toEqual([rows[0]]);
+    expect(filterResources(rows, "DB-", "")).toEqual([rows[0]]);
+    expect(filterResources(rows, "app", "none")).toEqual([]);
+    expect(filterResources(rows, "", "none")).toEqual([rows[1]]);
   });
 
   it("distinguishes empty text and file inputs and accepts exactly 500 KiB", () => {

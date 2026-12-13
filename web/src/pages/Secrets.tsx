@@ -1,8 +1,8 @@
 import { ResourceActions, ResourceID } from "../components/ResourceDetail";
 import { Icon } from "../components/Icon";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useMemo, useState, type FormEvent } from "react";
-import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
+import { useId, useState, type FormEvent } from "react";
+import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router";
 import { ApiError, api, call } from "../api/client";
 import type { Secret, SecretAttachment } from "../api/generated";
 import { atLeast, useMe } from "../auth";
@@ -11,8 +11,7 @@ import { Button } from "../components/Button";
 import { Dialog } from "../components/Dialog";
 import { useDialogs } from "../components/Dialogs";
 import { Select } from "../components/Select";
-import { ListTools } from "../components/ListTools";
-import { useTableSort } from "../components/TableSort";
+import { ResourceInventory, ResourceSource } from "../components/ResourceInventory";
 import { Table } from "../components/Table";
 import { TextField } from "../components/TextField";
 import { attachmentKey, isStandaloneService, resourceJSONBytes, resourceMaxBytes, resourceNamePattern, setResourceReferences } from "../swarmResources";
@@ -33,84 +32,6 @@ export function secretTarget(target: string): string | undefined {
 
 export function Secrets() {
   return atLeast(useMe().data?.role, "admin") ? <SecretManager /> : <Navigate to="/" replace />;
-}
-
-export function secretRows(secrets: Secret[]) {
-  return secrets.map(secret => ({
-    ...secret,
-    services: [...new Set(secret.attachments.map(ref => ref.service))].sort((a, b) => a.localeCompare(b)),
-  }));
-}
-
-export function filterSecrets(rows: ReturnType<typeof secretRows>, search: string, usage: string) {
-  const q = search.trim().toLowerCase();
-  return rows.filter(row => {
-    if (usage === "attached" && !row.services.length) return false;
-    if (usage === "none" && row.services.length) return false;
-    return row.name.toLowerCase().includes(q) || row.services.some(name => name.toLowerCase().includes(q));
-  });
-}
-
-function SecretInventory({ secrets, loading, failed }: { secrets: Secret[]; loading: boolean; failed: boolean }) {
-  const [params, setParams] = useSearchParams();
-  const search = params.get("q") ?? "";
-  const rawUsage = params.get("usage");
-  const usage = rawUsage === "attached" || rawUsage === "none" ? rawUsage : "";
-  function update(key: string, value: string) {
-    const next = new URLSearchParams(params);
-    if (value) next.set(key, value);
-    else next.delete(key);
-    setParams(next, { replace: true });
-  }
-  const inventory = useMemo(() => secretRows(secrets), [secrets]);
-  const services = useQuery({ ...serviceQuery, enabled: inventory.some(s => s.services.length > 0) });
-  const ids = useMemo(() => new Map(services.data?.map(s => [s.name, s.id])), [services.data]);
-  const sort = useTableSort<(typeof inventory)[number]>({
-    name: s => s.name,
-    usage: s => s.services.length,
-    created: s => Date.parse(s.created_at),
-  });
-  const rows = sort.rows(filterSecrets(inventory, search, usage));
-
-  return <>
-    <ListTools label="Search secrets or services" value={search} onChange={value => update("q", value)}>
-      <Select variant="compact" aria-label="Usage" value={usage} onChange={value => update("usage", value)}>
-        <option value="">All secrets</option>
-        <option value="attached">In use</option>
-        <option value="none">Unused</option>
-      </Select>
-    </ListTools>
-    <div role="status" className={rows.length ? "inventory-count" : "muted"}>
-      {loading ? "Loading secrets…" : rows.length ? `${rows.length} secret${rows.length === 1 ? "" : "s"} shown`
-        : failed ? null : search || usage ? "No secrets match these filters." : "No secrets yet."}
-    </div>
-    {rows.length > 0 && <Table scrollLabel="Secrets" className="inventory-table secret-list">
-      <thead><tr>
-        {sort.header("name", "Secret")}
-        {sort.header("usage", "Used by")}
-        {sort.header("created", "Created")}
-      </tr></thead>
-      <tbody>{rows.map(secret => {
-        const to = { pathname: secretPath(secret.id), search: params.toString() };
-        const more = secret.services.length - 2;
-        return <tr key={secret.id}>
-          <th scope="row">
-            <Link to={to}>{secret.name}</Link>
-            <div className="muted secret-date">Created <ActivityTime value={secret.created_at} /></div>
-          </th>
-          <td>
-            {!secret.services.length && <span className="muted" title="No services">—</span>}
-            {secret.services.slice(0, 2).map((name, i) => {
-              const id = ids.get(name);
-              return <span key={name}>{i > 0 && ", "}{id ? <Link to={`/services/${id}`}>{name}</Link> : name}</span>;
-            })}
-            {more > 0 && <> <Link to={to} aria-label={`Show ${more} more services using ${secret.name}`}>+{more}</Link></>}
-          </td>
-          <td><ActivityTime value={secret.created_at} /></td>
-        </tr>;
-      })}</tbody>
-    </Table>}
-  </>;
 }
 
 function SecretManager() {
@@ -141,7 +62,7 @@ function SecretManager() {
       {secrets.isPending && <p role="status">Loading secrets…</p>}
       {current ? <SecretDetail key={current.id} secret={current} secrets={rows} stale={secrets.isError} /> :
         secrets.isSuccess && <p>Secret not found.</p>}
-    </> : <SecretInventory secrets={rows} loading={secrets.isPending} failed={secrets.isError} />}
+    </> : <ResourceInventory kind="Secret" resources={rows} loading={secrets.isPending} failed={secrets.isError} />}
     {creating && <CreateSecret onClose={() => setCreating(false)} onCreated={async secretID => {
       setCreating(false);
       await client.invalidateQueries({ queryKey: secretQuery.queryKey });
@@ -200,19 +121,11 @@ function CreateSecret({ onClose, onCreated }: { onClose: () => void; onCreated: 
       <Button type="button" variant="text" disabled={pending} onClick={onClose}>Cancel</Button>
       <Button form={formID} disabled={pending || !name.trim()}>{pending ? "Creating…" : "Create"}</Button>
     </>}>
-      <form id={formID} className="form secret-form" autoComplete="off" onSubmit={create} aria-busy={pending}>
+      <form id={formID} className="form resource-form" autoComplete="off" onSubmit={create} aria-busy={pending}>
         <TextField label="Name" value={name} onChange={value => { setName(value); setError(""); }}
           pattern={resourceNamePattern} placeholder="api-key-v2" required autoFocus disabled={pending} />
-        <div className="segmented" role="radiogroup" aria-label="Secret source">
-          {["Text", "File"].map(source => {
-            const file = source === "File";
-            return <label key={source} className={useFile === file ? "selected" : undefined}>
-              <input type="radio" name="source" value={source} checked={useFile === file} disabled={pending}
-                onChange={() => { setUseFile(file); setError(""); }} />
-              {source}
-            </label>;
-          })}
-        </div>
+        <ResourceSource label="Secret source" useFile={useFile} pending={pending}
+          onChange={file => { setUseFile(file); setError(""); }} />
         <div hidden={useFile}>
           <md-outlined-text-field label="Value" name="value" type="password" autocomplete="new-password"
             disabled={pending || useFile} onInput={() => setError("")}
@@ -224,7 +137,7 @@ function CreateSecret({ onClose, onCreated }: { onClose: () => void; onCreated: 
             }} />
         </div>
         <div hidden={!useFile}>
-          <label className="secret-file">
+          <label className="resource-file">
             <input name="file" type="file" disabled={pending || !useFile} aria-label="Choose file"
               onChange={event => { setFileName(event.target.files?.[0]?.name ?? ""); setError(""); }} />
             <span>Choose file</span>
@@ -380,7 +293,7 @@ function SecretDetail({ secret, secrets, stale }: { secret: Secret; secrets: Sec
     {services.isSuccess && !standalone.length && <p className="muted" id="secret-eligibility">
       No standalone services available. To use this secret in a stack, update Compose and redeploy.
     </p>}
-    {count > 0 && <Table scrollLabel="Secret attachments" className="network-services resource-mounts secret-attachments">
+    {count > 0 && <Table scrollLabel="Secret attachments" className="network-services resource-mounts resource-attachments">
       <thead><tr>
         <th scope="col">Service</th><th scope="col">Stack</th><th scope="col">Container path</th>
         <th scope="col" aria-label="Actions" />
@@ -393,7 +306,7 @@ function SecretDetail({ secret, secrets, stale }: { secret: Secret; secrets: Sec
           <td data-label="Stack">{svc?.stack
             ? <Link to={`/stacks/${encodeURIComponent(svc.stack)}`}>{svc.stack}</Link> : "—"}</td>
           <td data-label="Container path"><code>{path}</code></td>
-          <td className="secret-row-action">
+          <td className="resource-row-action">
             {svc && !svc.stack && secretTarget(ref.target) && <ResourceActions
               label={`Actions for ${ref.service} at ${path}`} action="Detach" disabled={unavailable}
               onAction={async () => {
@@ -417,7 +330,7 @@ function SecretDetail({ secret, secrets, stale }: { secret: Secret; secrets: Sec
         {pending ? "Attaching…" : "Attach"}
       </Button>
     </>}>
-      <form id={attachForm} className="form secret-form" onSubmit={attach}>
+      <form id={attachForm} className="form resource-form" onSubmit={attach}>
         <p>Secret <strong>{secret.name}</strong></p>
         <Select label="Standalone service" value={service} onChange={value => { setService(value); setAttachError(""); }} disabled={pending} required>
           <option value="">Choose a service…</option>
@@ -444,14 +357,14 @@ function SecretDetail({ secret, secrets, stale }: { secret: Secret; secrets: Sec
         setRotation(undefined);
       }}>{pending ? "Rotating…" : `Rotate (${selected.length})`}</Button>
     </>}>
-      <div className="form secret-form">
+      <div className="form resource-form">
         <p>Current secret <strong>{secret.name}</strong></p>
         {replacements.length > 0 && <Select label="Replacement secret" value={replacement} onChange={setReplacement} disabled={pending} required>
           <option value="">Choose a secret…</option>
           {replacements.map(candidate => <option key={candidate.id} value={candidate.id}>{candidate.name}</option>)}
         </Select>}
         {!pending && <Button variant="text" onClick={() => setCreatingReplacement(true)}>Create a replacement secret</Button>}
-        <fieldset className="secret-choices" disabled={pending}>
+        <fieldset className="resource-choices" disabled={pending}>
           <legend>Standalone attachments ({selected.length} of {editable.length})</legend>
           {editable.map(ref => {
             const key = attachmentKey(ref);
