@@ -29,6 +29,61 @@ type nodeNetworkPath struct {
 	ID   string `path:"id" pattern:"^[a-z0-9]+$"`
 }
 
+func (s *Server) collectNetworkEndpoints(ctx context.Context, n *docker.Network) {
+	local := n.EndpointNode
+	for i := range n.Endpoints {
+		n.Endpoints[i].NodeID = local
+	}
+	nodes, err := s.Docker.Nodes(ctx)
+	if err != nil || local == "" || len(nodes) == 0 {
+		n.EndpointsPartial = true
+		return
+	}
+	addresses, _ := s.Docker.AgentNetworkAddresses(ctx, s.AgentService)
+	results := make([][]docker.NetworkEndpoint, len(nodes))
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, 8)
+	for i, node := range nodes {
+		if node.ID == local {
+			continue
+		}
+		wg.Go(func() {
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			var rows []docker.NetworkEndpoint
+			if err := s.agentLocalRequest(ctx, addresses[node.ID], http.MethodGet, "/networks/"+n.ID+"/endpoints", nil, &rows); err == nil {
+				results[i] = rows
+			}
+		})
+	}
+	wg.Wait()
+	foundLocal := false
+	for i, node := range nodes {
+		if node.ID == local {
+			foundLocal = true
+			for j := range n.Endpoints {
+				if n.Endpoints[j].NodeID == local {
+					n.Endpoints[j].NodeName = node.Hostname
+				}
+			}
+			continue
+		}
+		if results[i] == nil {
+			n.EndpointsPartial = true
+			n.MissingEndpointNodes = append(n.MissingEndpointNodes, cmp.Or(node.Hostname, node.ID))
+			continue
+		}
+		for _, ep := range results[i] {
+			ep.NodeID = node.ID
+			ep.NodeName = node.Hostname
+			n.Endpoints = append(n.Endpoints, ep)
+			n.Containers = append(n.Containers, ep.Name)
+		}
+	}
+	n.EndpointsPartial = n.EndpointsPartial || !foundLocal
+	n.EndpointNode = ""
+}
+
 func (s *Server) registerLocalNetworks(api huma.API, viewer, admin huma.Middlewares) {
 	huma.Register(api, huma.Operation{OperationID: "list-node-networks", Method: http.MethodGet, Path: "/api/v1/network-nodes", Summary: "Local network inventory by Swarm node", Middlewares: viewer, Security: signedIn}, func(ctx context.Context, _ *struct{}) (*nodeNetworksOutput, error) {
 		nodes, err := s.Docker.Nodes(ctx)

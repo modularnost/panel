@@ -74,6 +74,9 @@ func (s *Server) registerNetworks(api huma.API, viewer huma.Middlewares) {
 		if err != nil {
 			return nil, networkProblem(err)
 		}
+		if n.Scope == "swarm" {
+			s.collectNetworkEndpoints(ctx, &n)
+		}
 		return &networkOutput{Body: n}, nil
 	})
 	huma.Register(api, huma.Operation{OperationID: "create-network", Method: http.MethodPost, Path: "/api/v1/networks", DefaultStatus: http.StatusCreated, Summary: "Create an overlay network", Middlewares: admin, Security: signedIn}, func(ctx context.Context, in *struct{ Body docker.NewNetwork }) (*networkCreated, error) {
@@ -86,7 +89,10 @@ func (s *Server) registerNetworks(api huma.API, viewer huma.Middlewares) {
 		return out, nil
 	})
 	huma.Register(api, huma.Operation{OperationID: "remove-network", Method: http.MethodDelete, Path: "/api/v1/networks/{id}", Summary: "Remove an unused overlay network", Middlewares: admin, Security: signedIn}, func(ctx context.Context, in *networkPath) (*struct{}, error) {
-		if err := s.Docker.RemoveNetwork(ctx, in.ID); err != nil {
+		if err := s.Docker.RemoveNetworkChecked(ctx, in.ID, s.collectNetworkEndpoints); err != nil {
+			if errdefs.IsUnavailable(err) {
+				return nil, problem(http.StatusServiceUnavailable, "endpoints_partial", "Could not check all nodes. Refresh and retry when all nodes are available.")
+			}
 			return nil, networkProblem(err)
 		}
 		return nil, nil

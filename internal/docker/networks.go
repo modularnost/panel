@@ -30,6 +30,8 @@ type NetworkService struct {
 }
 
 type NetworkEndpoint struct {
+	NodeID      string `json:"node_id,omitempty"`
+	NodeName    string `json:"node_name,omitempty"`
 	ID          string `json:"id"`
 	Name        string `json:"name"`
 	EndpointID  string `json:"endpoint_id,omitempty"`
@@ -39,20 +41,24 @@ type NetworkEndpoint struct {
 }
 
 type Network struct {
-	ID         string            `json:"id"`
-	Name       string            `json:"name"`
-	Driver     string            `json:"driver"`
-	Scope      string            `json:"scope"`
-	Stack      string            `json:"stack,omitempty"`
-	Internal   bool              `json:"internal"`
-	Attachable bool              `json:"attachable"`
-	Encrypted  bool              `json:"encrypted"`
-	Protected  bool              `json:"protected"`
-	ConfigOnly bool              `json:"config_only"`
-	Subnets    []NetworkSubnet   `json:"subnets" nullable:"false"`
-	Services   []NetworkService  `json:"services" nullable:"false"`
-	Containers []string          `json:"containers" nullable:"false"`
-	Endpoints  []NetworkEndpoint `json:"endpoints,omitempty" nullable:"false"`
+	ID                   string            `json:"id"`
+	Name                 string            `json:"name"`
+	Driver               string            `json:"driver"`
+	Scope                string            `json:"scope"`
+	Stack                string            `json:"stack,omitempty"`
+	Internal             bool              `json:"internal"`
+	Attachable           bool              `json:"attachable"`
+	Encrypted            bool              `json:"encrypted"`
+	Protected            bool              `json:"protected"`
+	PanelNetwork         bool              `json:"panel_network,omitempty"`
+	EndpointNode         string            `json:"endpoint_node,omitempty"`
+	MissingEndpointNodes []string          `json:"missing_endpoint_nodes,omitempty" nullable:"false"`
+	EndpointsPartial     bool              `json:"endpoints_partial,omitempty"`
+	ConfigOnly           bool              `json:"config_only"`
+	Subnets              []NetworkSubnet   `json:"subnets" nullable:"false"`
+	Services             []NetworkService  `json:"services" nullable:"false"`
+	Containers           []string          `json:"containers" nullable:"false"`
+	Endpoints            []NetworkEndpoint `json:"endpoints,omitempty" nullable:"false"`
 }
 
 type NewNetwork struct {
@@ -87,6 +93,7 @@ func networkInfo(n network.Network, self Self) Network {
 		protected = true
 	}
 	out := Network{ID: n.ID, Name: n.Name, Scope: n.Scope, Driver: n.Driver, Stack: n.Labels[stackLabel], Internal: n.Internal, Attachable: n.Attachable, Encrypted: encrypted, Protected: protected, ConfigOnly: n.ConfigOnly, Subnets: []NetworkSubnet{}, Services: []NetworkService{}, Containers: []string{}}
+	out.PanelNetwork = self.Network != "" && n.Name == self.Network && !n.Ingress
 	for _, cfg := range n.IPAM.Config {
 		subnet := NetworkSubnet{}
 		if cfg.Subnet.IsValid() {
@@ -154,9 +161,27 @@ func (c *Client) Network(ctx context.Context, id string) (Network, error) {
 			return Network{}, err
 		}
 		n.setEndpoints(inspected.Network.Containers)
+		n.EndpointNode, _ = c.LocalSwarmNode(ctx)
 		return n, nil
 	}
 	return Network{}, errdefs.ErrNotFound
+}
+
+func (c *Client) SwarmEndpoints(ctx context.Context, id string) ([]NetworkEndpoint, error) {
+	result, err := c.api.NetworkInspect(ctx, id, client.NetworkInspectOptions{})
+	// Workers only materialize overlay networks they use.
+	if errdefs.IsNotFound(err) {
+		return []NetworkEndpoint{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if result.Network.ID != id || result.Network.Scope != "swarm" {
+		return nil, errdefs.ErrNotFound
+	}
+	n := Network{Endpoints: []NetworkEndpoint{}}
+	n.setEndpoints(result.Network.Containers)
+	return n.Endpoints, nil
 }
 
 func (n *Network) setEndpoints(containers map[string]network.EndpointResource) {
@@ -222,6 +247,10 @@ func (c *Client) createNetwork(ctx context.Context, in NewNetwork, scope, driver
 }
 
 func (c *Client) RemoveNetwork(ctx context.Context, id string) error {
+	return c.RemoveNetworkChecked(ctx, id, nil)
+}
+
+func (c *Client) RemoveNetworkChecked(ctx context.Context, id string, collect func(context.Context, *Network)) error {
 	n, err := c.Network(ctx, id)
 	if err != nil {
 		return err
@@ -229,11 +258,24 @@ func (c *Client) RemoveNetwork(ctx context.Context, id string) error {
 	if n.Protected || n.Stack != "" || n.Scope != "swarm" {
 		return ErrProtectedNetwork
 	}
-	if len(n.Services) > 0 || len(n.Containers) > 0 {
-		return ErrNetworkConflict
+	if collect != nil {
+		collect(ctx, &n)
+	}
+	if err := n.checkAttachments(); err != nil {
+		return err
 	}
 	_, err = c.api.NetworkRemove(ctx, id, client.NetworkRemoveOptions{})
 	return err
+}
+
+func (n Network) checkAttachments() error {
+	if n.EndpointsPartial {
+		return errdefs.ErrUnavailable
+	}
+	if len(n.Services) > 0 || len(n.Containers) > 0 || len(n.Endpoints) > 0 {
+		return ErrNetworkConflict
+	}
+	return nil
 }
 
 func (c *Client) ServiceNetworks(ctx context.Context, id string) (ServiceNetworkState, error) {

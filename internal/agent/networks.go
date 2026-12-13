@@ -46,6 +46,10 @@ func localOperationResponse(w http.ResponseWriter, value any, err error) {
 }
 
 func registerNetworkRoutes(mux *http.ServeMux, dk *docker.Client, auth func(http.HandlerFunc) http.HandlerFunc) {
+	mux.HandleFunc("GET /networks/{id}/endpoints", auth(func(w http.ResponseWriter, r *http.Request) {
+		rows, err := dk.SwarmEndpoints(r.Context(), r.PathValue("id"))
+		localOperationResponse(w, rows, err)
+	}))
 	mux.HandleFunc("GET /networks", auth(func(w http.ResponseWriter, r *http.Request) {
 		rows, err := dk.LocalNetworks(r.Context())
 		localOperationResponse(w, rows, err)
