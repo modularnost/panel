@@ -1,3 +1,4 @@
+import { ResourceActions } from "../components/ResourceDetail";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
@@ -143,30 +144,19 @@ type DetailProps = {
 export function VolumeDetailView({ volume: v, nodeHostname, admin, deleting, deleteError, onDelete }: DetailProps) {
   const [open, setOpen] = useState(false);
   const [attached, setAttached] = useState("");
-  const menu = useId();
-  const reason = useId();
   const blocked = deleteBlockReason(v);
   const stack = v.labels?.["com.docker.stack.namespace"];
   const labels = Object.entries(v.labels ?? {}).filter(([key]) => !stack || key !== "com.docker.stack.namespace");
   return <>
-    <header className="network-title volume-title">
+    <header className="network-title resource-title">
       <h1>{v.name}</h1>
       {v.panel_volume && <Chip>Panel</Chip>}
-      {admin && <>
-        <button type="button" className="btn icon" aria-label="Volume actions" popoverTarget={menu}>
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <circle cx="12" cy="5" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="12" cy="19" r="2" />
-          </svg>
-        </button>
-        <div id={menu} className="volume-actions" popover="auto">
-          <button type="button" className="btn text" disabled={!!blocked || deleting} aria-describedby={blocked ? reason : undefined} popoverTarget={menu}
-            popoverTargetAction="hide" onClick={onDelete}>{deleting ? "Deleting…" : "Delete volume"}</button>
-          {blocked && <p id={reason} className="muted">{blocked}. Remove or update those services before deleting.</p>}
-        </div>
-      </>}
+      {admin && <ResourceActions label="Volume actions" action={deleting ? "Deleting\u2026" : "Delete volume"}
+        disabled={!!blocked || deleting} onAction={onDelete}
+        description={blocked && `${blocked}. Remove or update those services before deleting.`} />}
     </header>
     {deleteError && <p role="alert" className="error">{deleteError}</p>}
-    <div className="network-summary volume-summary">
+    <div className="network-summary resource-summary">
       <section>
         <h2>Volume</h2>
         <dl className="facts">
@@ -178,17 +168,17 @@ export function VolumeDetailView({ volume: v, nodeHostname, admin, deleting, del
       </section>
       {labels.length > 0 && <section>
         <h2>Labels</h2>
-        <dl className="facts">{labels.map(([key, value]) => <div key={key} className="volume-label">
+        <dl className="facts">{labels.map(([key, value]) => <div key={key} className="resource-label">
           <dt>{key}</dt><dd>{value || "—"}</dd>
         </div>)}</dl>
       </section>}
     </div>
-    <header className="volume-services">
+    <header className="resource-services">
       <h2>Services <span className="muted">({v.services.length})</span></h2>
       {admin && <Button variant="tonal" onClick={() => { setAttached(""); setOpen(true); }}>Attach to service</Button>}
     </header>
     {attached && <p role="status">Attached to {attached}.</p>}
-    {v.mounts?.length ? <Table className="network-services volume-mounts" scrollLabel="Service mounts">
+    {v.mounts?.length ? <Table className="network-services resource-mounts" scrollLabel="Service mounts">
       <thead><tr>{["Service", "Stack", "Container path", "Access"].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
       <tbody>{v.mounts.map(m => <tr key={JSON.stringify([m.id, m.target])}>
         <th scope="row"><Link to={`/services/${m.id}/volumes`}>{m.service}</Link></th>

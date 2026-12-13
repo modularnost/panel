@@ -102,7 +102,7 @@ export function VolumesView(props: VolumesViewProps) {
           <Button variant="text" disabled={props.retrying} onClick={props.retry}>Retry</Button>
         </p>
       )}
-      <div role="status" className={rows.length && !props.loading ? "volume-count" : "muted"}>
+      <div role="status" className={rows.length && !props.loading ? "inventory-count" : "muted"}>
         {props.loading ? "Loading volumes…" : rows.length ? `${rows.length} volume${rows.length === 1 ? "" : "s"} shown`
           : props.error || props.unavailableNodes.length ? null
           : props.search || props.usage ? "No volumes match these filters." : "No local volumes."}
