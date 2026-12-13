@@ -1017,11 +1017,17 @@
           "encrypted": {
             "type": "boolean"
           },
+          "endpoint_node": {
+            "type": "string"
+          },
           "endpoints": {
             "items": {
               "$ref": "#/components/schemas/NetworkEndpoint"
             },
             "type": "array"
+          },
+          "endpoints_partial": {
+            "type": "boolean"
           },
           "id": {
             "type": "string"
@@ -1029,8 +1035,17 @@
           "internal": {
             "type": "boolean"
           },
+          "missing_endpoint_nodes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "name": {
             "type": "string"
+          },
+          "panel_network": {
+            "type": "boolean"
           },
           "protected": {
             "type": "boolean"
@@ -1164,6 +1179,12 @@
             "type": "string"
           },
           "name": {
+            "type": "string"
+          },
+          "node_id": {
+            "type": "string"
+          },
+          "node_name": {
             "type": "string"
           }
         },

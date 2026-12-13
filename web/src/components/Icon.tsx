@@ -2,6 +2,7 @@
 // 0.48.0 (Apache-2.0, see THIRD-PARTY.md). Inline, so the panel needs no icon font
 // and no CDN.
 export const ICONS = {
+  remove: "M200-450v-60h560v60H200Z",
   arrow_drop_down: "M480-360 280-559h400L480-360Z",
   keyboard_arrow_down: "M480-344 240-584l43-43 197 197 197-197 43 43-240 240Z",
   check: "M378-246 154-470l43-43 181 181 384-384 43 43-427 427Z",
