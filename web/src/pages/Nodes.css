@@ -1,0 +1,91 @@
+.node-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.node-actions .resource-actions .btn {
+  display: block;
+  width: 100%;
+  text-align: start;
+}
+
+.table:has(> .nodes-table) {
+  scroll-padding-inline-start: 9rem;
+}
+
+.table:has(> .nodes-table):focus-visible {
+  outline: 3px solid var(--md-sys-color-secondary);
+  outline-offset: 2px;
+}
+
+.nodes-table th:first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  background: var(--md-sys-color-surface);
+  min-inline-size: 7.5rem;
+  max-inline-size: 9rem;
+  overflow-wrap: anywhere;
+}
+
+.nodes-table th[scope="row"] {
+  font: inherit;
+  color: inherit;
+}
+
+.nodes-table tbody tr:is(:hover, :focus-within) > th {
+  background: color-mix(in srgb, var(--md-sys-color-on-surface) 4%, var(--md-sys-color-surface));
+}
+
+.nodes-table tbody tr:focus-within {
+  background: color-mix(in srgb, var(--md-sys-color-on-surface) 4%, transparent);
+}
+
+.nodes-table md-outlined-select.compact[data-active="true"]:not(:hover, [data-open]) {
+  background: transparent;
+  --md-outlined-select-text-field-input-text-color: var(--md-sys-color-on-surface);
+}
+
+.node-capacity, .nodes-table .mono {
+  white-space: nowrap;
+}
+
+.node-message {
+  max-inline-size: 16rem;
+  overflow-wrap: anywhere;
+}
+
+.nodes-table thead .stack-hint {
+  font: inherit;
+  color: inherit;
+  padding-block: 4px;
+  text-decoration: underline dotted var(--md-sys-color-outline);
+  text-underline-offset: 4px;
+}
+
+.form.resource-form.node-join-form {
+  width: 23rem;
+  max-width: 100%;
+}
+
+.node-result {
+  width: min(28rem, 100%);
+  overflow-wrap: anywhere;
+}
+
+.join-command {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 720px), (any-pointer: coarse) {
+  .node-actions .resource-actions .btn {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 720px) {
+  .nodes-table :is(th, td) {
+    padding-inline: 8px;
+  }
+}
