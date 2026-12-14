@@ -22,7 +22,7 @@ export function RelativeTime({ value, now, updated }: { value?: string | null; n
   );
 }
 
-export function StackHint({ label, children }: { label: string; children: ReactNode }) {
+export function StackHint({ label, children }: { label: ReactNode; children: ReactNode }) {
   const id = useId();
   const tip = useRef<HTMLSpanElement>(null);
 

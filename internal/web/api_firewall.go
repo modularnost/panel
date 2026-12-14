@@ -301,15 +301,17 @@ type apiFirewallPort struct {
 }
 
 type apiPublishedPort struct {
-	Port    int    `json:"port"`
-	Proto   string `json:"proto"`
-	Service string `json:"service"`
-	Open    bool   `json:"open" doc:"Reachable from the internet"`
+	Port      int    `json:"port"`
+	Proto     string `json:"proto"`
+	Service   string `json:"service"`
+	ServiceID string `json:"service_id"`
+	Open      bool   `json:"open" doc:"Allowed by the configured public firewall rules"`
 }
 
 type apiFirewallPorts struct {
-	Allowed   []apiFirewallPort  `json:"allowed" nullable:"false"`
-	Published []apiPublishedPort `json:"published" nullable:"false"`
+	PublishedAvailable bool               `json:"published_available" doc:"Whether service publications were retrieved from Docker"`
+	Allowed            []apiFirewallPort  `json:"allowed" nullable:"false"`
+	Published          []apiPublishedPort `json:"published" nullable:"false"`
 }
 
 type firewallPortsOutput struct{ Body apiFirewallPorts }
@@ -341,9 +343,13 @@ func (s *Server) firewallPorts(ctx context.Context) (apiFirewallPorts, error) {
 	if err != nil {
 		return out, nil // the allowed list is still worth showing
 	}
+	out.PublishedAvailable = true
 	for _, sv := range svcs {
 		for _, p := range sv.Ports {
-			out.Published = append(out.Published, apiPublishedPort{p.Port, p.Proto, sv.Name, open[firewall.Port{Port: p.Port, Proto: p.Proto}]})
+			out.Published = append(out.Published, apiPublishedPort{
+				Port: p.Port, Proto: p.Proto, Service: sv.Name, ServiceID: sv.ID,
+				Open: open[firewall.Port{Port: p.Port, Proto: p.Proto}],
+			})
 		}
 	}
 	slices.SortFunc(out.Published, func(a, b apiPublishedPort) int { return cmp.Or(a.Port-b.Port, strings.Compare(a.Proto, b.Proto)) })

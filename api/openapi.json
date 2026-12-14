@@ -552,9 +552,14 @@
               "$ref": "#/components/schemas/PublishedPort"
             },
             "type": "array"
+          },
+          "published_available": {
+            "description": "Whether service publications were retrieved from Docker",
+            "type": "boolean"
           }
         },
         "required": [
+          "published_available",
           "allowed",
           "published"
         ],
@@ -1536,7 +1541,7 @@
         "additionalProperties": false,
         "properties": {
           "open": {
-            "description": "Reachable from the internet",
+            "description": "Allowed by the configured public firewall rules",
             "type": "boolean"
           },
           "port": {
@@ -1548,12 +1553,16 @@
           },
           "service": {
             "type": "string"
+          },
+          "service_id": {
+            "type": "string"
           }
         },
         "required": [
           "port",
           "proto",
           "service",
+          "service_id",
           "open"
         ],
         "type": "object"
