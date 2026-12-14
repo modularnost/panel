@@ -30,7 +30,11 @@ Open **More → Networks** on a service to review its connections and aliases. A
 
 ## Nodes
 
-Open **Cluster → Nodes** as an administrator to see each node’s role, status, availability, capacity, address and firewall status. Use **Add a server** to allow the new server’s address through the panel firewall, select a worker or manager role, and run the displayed join command on that server. The address is allowed for a day or until the node appears in the Swarm. See [installation ports](../README.md#ports).
+Open **Cluster → Nodes** as an administrator to see each node’s role, status, availability, capacity, address and firewall status.
+
+Choose **Add server**, enter the public IP address and select **Worker** or **Manager**. Choose **Allow address**, then run the displayed command on the new server. You can revoke access under **Pending servers**. The address is allowed for a day or until the node appears in the Swarm. See [installation ports](../README.md#ports).
+
+Use the menu next to **Add server** to show a join command again or rotate the token for a role. Rotation invalidates previously copied commands for that role.
 
 - **active** allows Swarm to schedule new tasks on the node.
 - **pause** keeps existing tasks running and stops new tasks from being scheduled there.

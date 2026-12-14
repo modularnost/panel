@@ -22,41 +22,66 @@ export function RelativeTime({ value, now, updated }: { value?: string | null; n
   );
 }
 
+function positionHint(button: HTMLButtonElement, popup: HTMLSpanElement) {
+  const anchor = button.getBoundingClientRect();
+  const left = anchor.left + (anchor.width - popup.offsetWidth) / 2;
+  popup.style.left = `${Math.max(8, Math.min(left, document.documentElement.clientWidth - popup.offsetWidth - 8))}px`;
+  popup.style.top = `${anchor.top >= popup.offsetHeight + 8 ? anchor.top - popup.offsetHeight : anchor.bottom}px`;
+}
+
 export function StackHint({ label, children }: { label: ReactNode; children: ReactNode }) {
   const id = useId();
   const tip = useRef<HTMLSpanElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
 
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!open) return;
-    const hide = () => tip.current?.hidePopover();
-    window.addEventListener("scroll", hide, true);
-    window.addEventListener("resize", hide);
+    const update = () => {
+      const button = trigger.current;
+      const popup = tip.current;
+      if (!popup?.matches(":popover-open")) return;
+      // Tab can scroll a focused table header after its popover opens.
+      if (button?.matches(":focus-visible")) {
+        const rect = button.getBoundingClientRect();
+        const clip = button.closest(".table")?.getBoundingClientRect();
+        if (rect.bottom > 0 && rect.top < innerHeight && rect.right > (clip?.left ?? 0) && rect.left < (clip?.right ?? innerWidth)) {
+          positionHint(button, popup);
+          return;
+        }
+      }
+      popup.hidePopover();
+    };
+    window.addEventListener("scroll", update, true);
+    window.addEventListener("resize", update);
     return () => {
-      window.removeEventListener("scroll", hide, true);
-      window.removeEventListener("resize", hide);
+      window.removeEventListener("scroll", update, true);
+      window.removeEventListener("resize", update);
     };
   }, [open]);
 
   function show(button: HTMLButtonElement) {
     const popup = tip.current!;
-    const anchor = button.getBoundingClientRect();
     popup.showPopover();
-    const left = anchor.left + (anchor.width - popup.offsetWidth) / 2;
-    popup.style.left = `${Math.max(8, Math.min(left, document.documentElement.clientWidth - popup.offsetWidth - 8))}px`;
-    popup.style.top = `${anchor.top >= popup.offsetHeight + 8 ? anchor.top - popup.offsetHeight : anchor.bottom}px`;
+    positionHint(button, popup);
   }
 
   return (
     <span onPointerLeave={(event) => {
-      if (event.pointerType === "mouse") tip.current?.hidePopover();
+      if (event.pointerType === "mouse" && !trigger.current?.matches(":focus-visible")) tip.current?.hidePopover();
     }}>
-      <button type="button" className="stack-hint" aria-describedby={id}
+      <button ref={trigger} type="button" className="stack-hint" aria-describedby={id}
         onPointerEnter={(event) => {
           if (event.pointerType === "mouse") show(event.currentTarget);
         }}
         onFocus={(event) => {
-          if (event.currentTarget.matches(":focus-visible")) show(event.currentTarget);
+          const button = event.currentTarget;
+          if (!button.matches(":focus-visible")) return;
+          // Finish scrolling the table before measuring the anchor and listening for scroll.
+          button.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+          requestAnimationFrame(() => {
+            if (button.matches(":focus-visible")) show(button);
+          });
         }}
         onClick={(event) => show(event.currentTarget)}
         onBlur={() => tip.current?.hidePopover()}>
