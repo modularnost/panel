@@ -64,6 +64,11 @@
   text-underline-offset: 4px;
 }
 
+.form.resource-form.node-join-form {
+  width: 23rem;
+  max-width: 100%;
+}
+
 .node-result {
   width: min(28rem, 100%);
   overflow-wrap: anywhere;

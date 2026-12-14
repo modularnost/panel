@@ -90,7 +90,7 @@ export function NodeDialog({ action, onClose }: { action: NodeAction; onClose: (
       {rotate.isSuccess && <p role="status">The {role} token was rotated. Previous {role} commands no longer work.</p>}
       {show ? <JoinCommand role={role} /> :
         <Button variant="tonal" onClick={() => setShow(true)}>Show new command</Button>}
-    </div> : <form id={form} className="form resource-form" aria-busy={busy} onSubmit={event => {
+    </div> : <form id={form} className="form resource-form node-join-form" aria-busy={busy} onSubmit={event => {
       event.preventDefault();
       if (disabled) return;
       if (needsAddress) allow.mutate(address.trim());
