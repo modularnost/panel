@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "./Button";
 import { Icon } from "./Icon";
 
@@ -45,22 +45,23 @@ type ActionProps = {
   label: string;
   action: string;
   disabled: boolean;
-  onAction: () => void;
+  onAction: (trigger: HTMLButtonElement | null) => void;
   description?: string;
 };
 
 export function ResourceActions({ label, action, disabled, onAction, description }: ActionProps) {
+  const trigger = useRef<HTMLButtonElement>(null);
   const menu = useId();
   const reason = useId();
   return <>
-    <button type="button" className="btn icon" aria-label={label} popoverTarget={menu}>
+    <button ref={trigger} type="button" className="btn icon" aria-label={label} popoverTarget={menu}>
       <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
         <circle cx="12" cy="5" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="12" cy="19" r="2" />
       </svg>
     </button>
     <div id={menu} className="resource-actions" popover="auto">
       <button type="button" className="btn text" disabled={disabled} aria-describedby={description ? reason : undefined}
-        popoverTarget={menu} popoverTargetAction="hide" onClick={onAction}>{action}</button>
+        popoverTarget={menu} popoverTargetAction="hide" onClick={() => onAction(trigger.current)}>{action}</button>
       {description && <p id={reason} className="muted">{description}</p>}
     </div>
   </>;
