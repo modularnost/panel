@@ -47,10 +47,9 @@ type ActionProps = {
   disabled: boolean;
   onAction: (trigger: HTMLButtonElement | null) => void;
   description?: string;
-  secondary?: { label: string; onAction: (trigger: HTMLButtonElement | null) => void };
 };
 
-export function ResourceActions({ label, action, disabled, onAction, description, secondary }: ActionProps) {
+export function ResourceActions({ label, action, disabled, onAction, description }: ActionProps) {
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useId();
   const reason = useId();
@@ -61,10 +60,6 @@ export function ResourceActions({ label, action, disabled, onAction, description
       </svg>
     </button>
     <div id={menu} className="resource-actions" popover="auto">
-      {secondary && <button type="button" className="btn text secondary" disabled={disabled}
-        popoverTarget={menu} popoverTargetAction="hide" onClick={() => secondary.onAction(trigger.current)}>
-        {secondary.label}
-      </button>}
       <button type="button" className="btn text" disabled={disabled} aria-describedby={description ? reason : undefined}
         popoverTarget={menu} popoverTargetAction="hide" onClick={() => onAction(trigger.current)}>{action}</button>
       {description && <p id={reason} className="muted">{description}</p>}

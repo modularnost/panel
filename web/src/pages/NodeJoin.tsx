@@ -5,13 +5,14 @@ import { Button } from "../components/Button";
 import { Dialog } from "../components/Dialog";
 import { CopyResourceValue } from "../components/ResourceDetail";
 import { Select } from "../components/Select";
+import { Switch } from "../components/Switch";
 import { Table } from "../components/Table";
 import { TextField } from "../components/TextField";
 
 type Role = "worker" | "manager";
-export type NodeAction = "add" | "show" | "rotate";
+export type NodeAction = "add" | "rotate" | { pending: string };
 
-export function PendingServers() {
+export function PendingServers({ onShow }: { onShow: (address: string, button: HTMLButtonElement) => void }) {
   const client = useQueryClient();
   const peers = useQuery({
     queryKey: ["firewall-peers"],
@@ -37,6 +38,9 @@ export function PendingServers() {
         <th scope="row" className="mono">{p.address}</th>
         <td><time dateTime={p.created_at}>{new Date(p.created_at).toLocaleString()}</time></td>
         <td>
+          <Button variant="text" aria-label={`Show command for ${p.address}`}
+            disabled={revoke.isPending && revoke.variables === p.address}
+            onClick={event => onShow(p.address, event.currentTarget)}>Show command</Button>
           <Button variant="text" aria-label={`Revoke access for ${p.address}`} disabled={revoke.isPending}
             onClick={() => revoke.mutate(p.address)}>Revoke</Button>
           {revoke.isError && revoke.variables === p.address &&
@@ -51,6 +55,7 @@ export function NodeDialog({ action, onClose }: { action: NodeAction; onClose: (
   const client = useQueryClient();
   const form = useId();
   const [address, setAddress] = useState("");
+  const [useFirewall, setUseFirewall] = useState(true);
   const [role, setRole] = useState<Role>("worker");
   const [show, setShow] = useState(false);
   const allow = useMutation({
@@ -67,12 +72,14 @@ export function NodeDialog({ action, onClose }: { action: NodeAction; onClose: (
   const busy = allow.isPending || rotate.isPending;
   const done = show || rotate.isSuccess;
   const adding = action === "add";
+  const needsAddress = adding && useFirewall;
+  const pending = typeof action === "object" ? action.pending : undefined;
   const rotating = action === "rotate";
   const headline = rotating ? "Rotate join token" : adding && !show ? "Add server" : "Join command";
-  const submit = adding ? "Allow address" : rotating ? `Rotate ${role} token` : "Show command";
-  const disabled = busy || (adding && !address.trim());
+  const submit = needsAddress ? "Allow address" : rotating ? `Rotate ${role} token` : "Show command";
+  const disabled = busy || (needsAddress && !address.trim());
 
-  return <Dialog headline={headline} onDismiss={onClose} dismissible={!busy} actions={<>
+  return <Dialog headline={pending ? `Join command for ${pending}` : headline} onDismiss={onClose} dismissible={!busy} actions={<>
     <Button variant="text" disabled={busy} onClick={onClose}>{done ? "Done" : "Cancel"}</Button>
     {!done && <Button variant={rotating ? "danger" : "filled"} form={form} disabled={disabled}>
       {busy ? rotating ? "Rotating…" : "Allowing…" : submit}
@@ -86,18 +93,23 @@ export function NodeDialog({ action, onClose }: { action: NodeAction; onClose: (
     </div> : <form id={form} className="form resource-form" aria-busy={busy} onSubmit={event => {
       event.preventDefault();
       if (disabled) return;
-      if (adding) allow.mutate(address.trim());
+      if (needsAddress) allow.mutate(address.trim());
       else if (rotating) rotate.mutate();
       else setShow(true);
     }}>
-      {adding && <>
-        <p>Allow the server’s public IP address, then run the join command on that server.</p>
+      {adding && <Switch label="Allow IP in panel firewall" checked={useFirewall} disabled={busy}
+        onChange={value => {
+          allow.reset();
+          setUseFirewall(value);
+        }} />}
+      {adding && !useFirewall && <p>Make sure the server has network access. The panel won’t change firewall rules.</p>}
+      {needsAddress &&
         <TextField label="Public IP address" value={address} disabled={busy} required autoFocus
           placeholder="203.0.113.7" error={allow.error?.message} onChange={value => {
             if (allow.isError) allow.reset();
             setAddress(value);
           }} />
-      </>}
+      }
       <Select label="Role" value={role} disabled={busy} onChange={value => {
         rotate.reset();
         setRole(value as Role);

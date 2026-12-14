@@ -35,8 +35,7 @@ export function Nodes() {
       <div className="node-actions resource-row-action">
         <Button onClick={e => open("add", e.currentTarget)}>Add server</Button>
         <ResourceActions label="Join token actions" action="Rotate join token" disabled={false}
-          onAction={button => open("rotate", button)}
-          secondary={{ label: "Show join command", onAction: button => open("show", button) }} />
+          onAction={button => open("rotate", button)} />
       </div>
     </header>
     {nodes.isPending && <p role="status">Loading nodes…</p>}
@@ -47,7 +46,7 @@ export function Nodes() {
       <RefreshWarning error={nodes.error} />
       <NodeList nodes={nodes.data} />
     </>}
-    <PendingServers />
+    <PendingServers onShow={(pending, button) => open({ pending }, button)} />
     {dialog && <NodeDialog action={dialog} onClose={() => {
       setDialog(undefined);
       requestAnimationFrame(() => trigger.current?.focus());

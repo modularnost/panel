@@ -10,6 +10,7 @@ import { Nodes } from "./Nodes";
 vi.mock("@material/web/select/outlined-select.js", () => ({}));
 vi.mock("@material/web/select/select-option.js", () => ({}));
 vi.mock("@material/web/dialog/dialog.js", () => ({}));
+vi.mock("@material/web/switch/switch.js", () => ({}));
 vi.mock("@material/web/textfield/outlined-text-field.js", () => ({}));
 
 const host = document.createElement("div");
@@ -24,7 +25,7 @@ async function renderNodes(count = 2) {
   }));
   vi.spyOn(api, "listNodes").mockResolvedValue(nodes);
   client.setQueryData(["nodes"], nodes);
-  client.setQueryData(["firewall-peers"], []);
+  client.setQueryDefaults(["firewall-peers"], { initialData: [] });
   root = createRoot(host);
   await act(() => root.render(<QueryClientProvider client={client}>
     <DialogsProvider><Nodes /></DialogsProvider>
@@ -51,6 +52,32 @@ test("adding a server is opt-in and cancelling does not request the join token",
   await act(() => button("Cancel").click());
   expect(host.querySelector("md-dialog")).toBeNull();
   expect(join).not.toHaveBeenCalled();
+});
+
+test.each(["pending", "external"] as const)("%s servers can get a command without changing firewall rules", async mode => {
+  const allow = vi.spyOn(api, "allowFirewallPeer");
+  const join = vi.spyOn(api, "getJoin").mockResolvedValue({ role: "worker", command: "example", address: "192.0.2.1" });
+  if (mode === "pending") client.setQueryData(["firewall-peers"], [{ address: "192.0.2.5", created_at: "2026-01-02T00:00:00Z" }]);
+  await renderNodes();
+  expect(host.querySelector(".resource-actions")?.textContent).not.toContain("Show join command");
+  if (mode === "pending") {
+    await act(() => button("Show command").click());
+    expect(host.querySelector("md-dialog")?.textContent).toContain("192.0.2.5");
+  } else {
+    await act(() => button("Add server").click());
+    const toggle = host.querySelector("md-switch")!;
+    await act(() => {
+      Object.assign(toggle, { selected: false });
+      toggle.dispatchEvent(new Event("change"));
+    });
+  }
+  expect(host.querySelector("md-outlined-text-field")).toBeNull();
+  expect(join).not.toHaveBeenCalled();
+  await act(() => {
+    host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  });
+  expect(join).toHaveBeenCalledWith({ role: "worker" });
+  expect(allow).not.toHaveBeenCalled();
 });
 
 test("the address field owns the only error message after a rejected request", async () => {
