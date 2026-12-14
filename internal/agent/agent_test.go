@@ -81,6 +81,23 @@ func TestAgentStopsAtRedirects(t *testing.T) {
 	}
 }
 
+func TestStatsMemoryLimitSource(t *testing.T) {
+	c := NewCollector("panel_agent", "8080", "secret", nil)
+	for source, want := range map[string]uint64{"": 0, "configured": 512} {
+		c.http.Transport = statsTransport(func(*http.Request) (*http.Response, error) {
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"X-Panel-Memory-Limit": {source}},
+				Body:       io.NopCloser(strings.NewReader(`[{"mem_limit":512}]`)),
+			}, nil
+		})
+		rows, err := c.fetch(t.Context(), "192.0.2.1:8080", "")
+		if err != nil || len(rows) != 1 || rows[0].MemLimit != want {
+			t.Fatalf("source %q: rows=%v err=%v, want limit %d", source, rows, err, want)
+		}
+	}
+}
+
 func TestStatsResponseLimits(t *testing.T) {
 	c := NewCollector("panel_agent", "8080", "secret", nil)
 	for _, tc := range []struct {

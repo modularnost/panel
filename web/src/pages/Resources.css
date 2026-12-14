@@ -1,0 +1,66 @@
+.table:has(> .resources-table) {
+  container-type: inline-size;
+}
+
+.table:has(> .resources-table):focus-visible {
+  outline: 3px solid var(--md-sys-color-secondary);
+  outline-offset: 2px;
+}
+
+.resources-table {
+  font-variant-numeric: tabular-nums;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.resources-table th:first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  background: var(--md-sys-color-surface);
+  overflow-wrap: anywhere;
+  min-inline-size: 6rem;
+  max-inline-size: clamp(6rem, 34cqi, 15rem);
+}
+
+.resources-table th[scope="row"] {
+  color: inherit;
+  font: inherit;
+}
+
+.resources-table tbody tr:last-child > :is(th, td) {
+  border-bottom: 0;
+}
+
+.resources-table tbody tr:hover {
+  background-color: color-mix(in srgb, var(--md-sys-color-on-surface) 4%, var(--md-sys-color-surface));
+}
+
+.resources-table tbody tr:hover > th:first-child {
+  background-color: inherit;
+}
+
+.resources-table .resource-node {
+  overflow-wrap: anywhere;
+  min-inline-size: 6rem;
+}
+
+.resources-table td > span,
+.resources-table thead th {
+  white-space: nowrap;
+}
+
+.resources-table .error {
+  overflow-wrap: anywhere;
+}
+
+@container (max-width: 62rem) {
+  .resources-table :is(th, td) {
+    padding-inline: 8px;
+  }
+}
+
+@container (max-width: 42rem) {
+  .resources-table th:first-child {
+    border-inline-end: 1px solid var(--md-sys-color-outline-variant);
+  }
+}

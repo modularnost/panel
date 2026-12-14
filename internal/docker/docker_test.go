@@ -81,6 +81,37 @@ func TestStatsLimitsContainerStreams(t *testing.T) {
 	}
 }
 
+func TestStatsConfiguredMemoryLimit(t *testing.T) {
+	for _, limit := range []int{0, 512, 4096} {
+		c := clientWithTestTransport(t, func(r *http.Request) (*http.Response, error) {
+			body := `{} {"memory_stats":{"usage":200,"limit":4096,"stats":{"inactive_file":50}}}`
+			if strings.HasSuffix(r.URL.Path, "/containers/id/json") {
+				body = `{"HostConfig":{"Memory":` + strconv.Itoa(limit) + `}}`
+			}
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+		})
+		var st TaskStats
+		if err := c.containerStats(t.Context(), "id", &st); err != nil {
+			t.Fatal(err)
+		}
+		if st.Mem != 150 || st.MemLimit != uint64(limit) {
+			t.Errorf("configured %d, got usage %d, limit %d", limit, st.Mem, st.MemLimit)
+		}
+	}
+}
+
+func TestSortStatsByServiceReplicaNode(t *testing.T) {
+	a := TaskStats{Service: "api", Slot: 2, Node: "b"}
+	b := TaskStats{Service: "api", Slot: 2, Node: "c"}
+	c := TaskStats{Service: "api", Slot: 10, Node: "a"}
+	d := TaskStats{Service: "web", Node: "a"}
+	rows := []TaskStats{d, c, b, a}
+	SortStats(rows)
+	if rows[0] != a || rows[1] != b || rows[2] != c || rows[3] != d {
+		t.Errorf("unexpected order: %+v", rows)
+	}
+}
+
 func TestStatsCancellation(t *testing.T) {
 	for _, containers := range []int{1, 2 * maxContainerStatsStreams} {
 		t.Run(strconv.Itoa(containers), func(t *testing.T) {
@@ -430,6 +461,24 @@ func TestAddCounters(t *testing.T) {
 	})
 	if st.NetRX != 11 || st.NetTX != 22 || st.BlockRead != 30 || st.BlockWrite != 40 {
 		t.Fatalf("wrong counters: %+v", st)
+	}
+}
+
+func TestAddCountersDiskOperations(t *testing.T) {
+	for _, ops := range [][2]string{{"Read", "Write"}, {"read", "write"}} {
+		t.Run(ops[0]+"_"+ops[1], func(t *testing.T) {
+			var st TaskStats
+			addCounters(&st, container.StatsResponse{
+				BlkioStats: container.BlkioStats{IoServiceBytesRecursive: []container.BlkioStatEntry{
+					{Op: ops[0], Value: 12}, {Op: ops[1], Value: 34},
+					{Op: ops[0], Value: 5}, {Op: ops[1], Value: 6},
+					{Op: "Total", Value: 57},
+				}},
+			})
+			if st.BlockRead != 17 || st.BlockWrite != 40 {
+				t.Fatalf("read/write = %d/%d, want 17/40", st.BlockRead, st.BlockWrite)
+			}
+		})
 	}
 }
 

@@ -103,6 +103,10 @@ show replica counts. What stays out of the core is everything that needs
 storage: history, charts, thresholds, alerting. That is what a monitoring module
 or Grafana is for.
 
+Resources lists replicas by service, replica number and node. Memory shows
+the current usage and, when explicitly configured, the running container's
+limit. Disk read and write are cumulative bytes since container startup.
+
 `GET /internal/stats` exposes the same numbers to modules (see the agent in 3).
 `examples/metrics-module` is a skeleton demonstrating that permission, not a
 feature — it renders what the panel already renders.

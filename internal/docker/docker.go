@@ -588,7 +588,7 @@ type TaskStats struct {
 	Slot       int     `json:"slot"`
 	CPU        float64 `json:"cpu"`         // percent of one core, same as docker stats
 	Mem        uint64  `json:"mem"`         // bytes
-	MemLimit   uint64  `json:"mem_limit"`   // Docker-reported bytes, node total when unlimited
+	MemLimit   uint64  `json:"mem_limit"`   // configured bytes, zero if absent or unknown
 	NetRX      uint64  `json:"net_rx"`      // cumulative received bytes
 	NetTX      uint64  `json:"net_tx"`      // cumulative transmitted bytes
 	BlockRead  uint64  `json:"block_read"`  // cumulative bytes read from block devices
@@ -662,13 +662,13 @@ func slotFromTaskName(name string) int {
 	return slot
 }
 
-// SortStats orders by node, service, replica. Exported: the panel merges agents' answers.
+// SortStats orders by service, replica, node after merging agents' answers.
 func SortStats(out []TaskStats) {
 	slices.SortFunc(out, func(a, b TaskStats) int {
 		return cmp.Or(
-			strings.Compare(a.Node, b.Node),
 			strings.Compare(a.Service, b.Service),
-			cmp.Compare(a.Slot, b.Slot))
+			cmp.Compare(a.Slot, b.Slot),
+			strings.Compare(a.Node, b.Node))
 	})
 }
 
@@ -696,7 +696,15 @@ func (c *Client) containerStats(ctx context.Context, id string, st *TaskStats) e
 			return err
 		}
 	}
-	st.Mem, st.MemLimit = s.MemoryStats.Usage, s.MemoryStats.Limit
+	st.Mem = s.MemoryStats.Usage
+	// Stats reports host RAM for unlimited containers. Inspect the running
+	// replica, since a rolling update can mix different limits in one service.
+	// Keep usage visible even if the container disappeared between reads.
+	if res, err := c.api.ContainerInspect(ctx, id, client.ContainerInspectOptions{}); err == nil {
+		if host := res.Container.HostConfig; host != nil && host.Memory > 0 {
+			st.MemLimit = uint64(host.Memory)
+		}
+	}
 	// Subtract the page cache from usage, the way docker stats reports it.
 	if cache, ok := s.MemoryStats.Stats["inactive_file"]; ok && cache < st.Mem {
 		st.Mem -= cache
@@ -720,10 +728,10 @@ func addCounters(st *TaskStats, s container.StatsResponse) {
 		st.NetTX += n.TxBytes
 	}
 	for _, io := range s.BlkioStats.IoServiceBytesRecursive {
-		switch io.Op {
-		case "Read":
+		switch strings.ToLower(io.Op) {
+		case "read":
 			st.BlockRead += io.Value
-		case "Write":
+		case "write":
 			st.BlockWrite += io.Value
 		}
 	}
