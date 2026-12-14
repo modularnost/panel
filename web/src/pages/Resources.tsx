@@ -2,8 +2,18 @@ import { useQuery } from "@tanstack/react-query";
 import { api, call, retryableQueryError } from "../api/client";
 import { Banner } from "../components/Banner";
 import { RefreshWarning } from "../components/RefreshWarning";
-import { formatBytes, memoryUse } from "../format";
+import { formatBytes } from "../format";
 import { Table } from "../components/Table";
+import "./Resources.css";
+
+function BytePair({ first, second }: { first: number; second?: number }) {
+  return (
+    <td>
+      <span>{formatBytes(first)}</span>
+      {second !== undefined && <> / <span>{formatBytes(second)}</span></>}
+    </td>
+  );
+}
 
 export function Resources() {
   // The server reads two samples per container to calculate CPU usage.
@@ -13,27 +23,28 @@ export function Resources() {
     refetchInterval: 10_000,
   });
 
-  if (stats.isPending) return <p>Loading…</p>;
-  if (stats.isError && (stats.data === undefined || !retryableQueryError(stats.error))) {
-    return <p className="error">{stats.error.message}</p>;
-  }
+  const failed = stats.isError && (stats.data === undefined || !retryableQueryError(stats.error));
+  const rows = failed ? undefined : stats.data;
 
   return (
     <>
-      <RefreshWarning error={stats.error} />
       <h1>Resources</h1>
-      {stats.data.some((row) => row.partial) && (
+      <div role="status">
+        {stats.isPending && <p>Loading resources…</p>}
+        {failed && <p className="error">{stats.error.message}</p>}
+        {rows?.length === 0 && <p>Nothing is running.</p>}
+      </div>
+      {rows && <RefreshWarning error={stats.error} />}
+      {rows?.some((row) => row.partial) && (
         <Banner tone="warning">Some nodes did not report; numbers cover only part of the cluster.</Banner>
       )}
-      {stats.data.length === 0 ? (
-        <p>Nothing is running.</p>
-      ) : (
-        <Table>
+      {rows && rows.length > 0 && (
+        <Table scrollLabel="Resource usage by service, replica and node" className="resources-table">
           <thead>
             <tr>
-              <th>Node</th>
               <th>Service</th>
               <th>Replica</th>
+              <th>Node</th>
               <th>CPU</th>
               <th>Memory</th>
               <th>Network in / out</th>
@@ -41,25 +52,21 @@ export function Resources() {
             </tr>
           </thead>
           <tbody>
-            {stats.data.map((s, i) => (
+            {rows.map((s, i) => (
               <tr key={`${s.node}/${s.service}/${s.slot}/${i}`}>
-                <td>{s.node}</td>
+                <th scope="row">{s.service || "—"}</th>
+                <td>{s.service ? s.slot || "Global" : "—"}</td>
+                <td className="resource-node">{s.node}</td>
                 {s.error ? (
-                  <td colSpan={6} className="error">
+                  <td colSpan={4} className="error">
                     {s.error}
                   </td>
                 ) : (
                   <>
-                    <td>{s.service}</td>
-                    <td>{s.slot || ""}</td>
                     <td>{s.cpu.toFixed(1)}%</td>
-                    <td>{memoryUse(s.mem, s.mem_limit)}</td>
-                    <td>
-                      {formatBytes(s.net_rx)} / {formatBytes(s.net_tx)}
-                    </td>
-                    <td>
-                      {formatBytes(s.block_read)} / {formatBytes(s.block_write)}
-                    </td>
+                    <BytePair first={s.mem} second={s.mem_limit > 0 ? s.mem_limit : undefined} />
+                    <BytePair first={s.net_rx} second={s.net_tx} />
+                    <BytePair first={s.block_read} second={s.block_write} />
                   </>
                 )}
               </tr>

@@ -51,6 +51,7 @@ func Routes(creds Credentials, node string, dk *docker.Client) http.Handler {
 			stats[i].Node = node
 		}
 		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("X-Panel-Memory-Limit", "configured")
 		json.NewEncoder(w).Encode(stats)
 	}))
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
@@ -197,7 +198,14 @@ func (c *Collector) fetch(ctx context.Context, addr, service string) ([]docker.T
 	if resp.ContentLength > maxAgentResponse {
 		return nil, fmt.Errorf("agent stats exceed %d bytes", maxAgentResponse)
 	}
-	return decodeStats(resp.Body)
+	rows, err := decodeStats(resp.Body)
+	// Older agents can report host RAM as the container limit.
+	if resp.Header.Get("X-Panel-Memory-Limit") != "configured" {
+		for i := range rows {
+			rows[i].MemLimit = 0
+		}
+	}
+	return rows, err
 }
 
 func decodeStats(body io.Reader) ([]docker.TaskStats, error) {
