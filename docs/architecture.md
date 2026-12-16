@@ -103,6 +103,10 @@ show replica counts. What stays out of the core is everything that needs
 storage: history, charts, thresholds, alerting. That is what a monitoring module
 or Grafana is for.
 
+Overview shows current CPU, RAM and Docker disk usage per node. The summary
+flags missing replicas, node issues, pending or failed recent deploys and
+incomplete data. It stays hidden when everything is healthy.
+
 Resources lists replicas by service, replica number and node. Memory shows
 the current usage and, when explicitly configured, the running container's
 limit. Disk read and write are cumulative bytes since container startup.
