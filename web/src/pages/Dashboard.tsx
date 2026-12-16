@@ -4,6 +4,8 @@ import { api, call, retryableQueryError } from "../api/client";
 import type { Deploy, NodeUsage, Service } from "../api/generated";
 import { atLeast, useMe } from "../auth";
 import { ActivityTime } from "../components/ActivityTime";
+import { LinkButton } from "../components/Button";
+import { Icon } from "../components/Icon";
 import { Chip } from "../components/Chip";
 import { RefreshWarning } from "../components/RefreshWarning";
 import { formatBytes, memoryUse } from "../format";
@@ -53,7 +55,8 @@ function Workloads({ services }: { services: Service[] }) {
               <li key={s.id} className="dashboard-service-row">
                 <Link className="dashboard-service-link" to={`/services/${s.id}`}>
                   <span>{s.name}</span>
-                  <Chip tone={needsAttention(s) ? "bad" : s.desired ? "ok" : ""}>
+                  <Chip tone={needsAttention(s) ? "bad" : s.completed || s.desired ? "ok" : ""}>
+                    <Icon name={needsAttention(s) ? "error" : s.completed || s.desired ? "check_circle" : "pause_circle"} size={18} />
                     {s.completed ? "Completed" : s.desired || s.running ? `${s.running} / ${s.desired} replicas` : "Scaled to zero"}
                   </Chip>
                 </Link>
@@ -73,34 +76,41 @@ function NodeMetrics({ node, showDisk, linkToNodes }: { node: NodeUsage; showDis
   const status = node.status !== "ready" ? node.status || "Unknown" : node.availability !== "active" ? node.availability : undefined;
   const label = node.name || node.id;
   return (
-    <tr>
-      <th scope="row">
+    <li>
+      <h3>
         {linkToNodes ? <Link to="/nodes">{label}</Link> : label}
-        {status && <span className="dashboard-node-status muted" data-critical={node.status !== "ready" || undefined}>{status}</span>}
-      </th>
-      <NodeUsageCell value={cpu} max={100} />
-      <NodeUsageCell value={ramUsed} max={memory} critical={lowCapacity(memory, available)}
-        detail={ramUsed !== undefined && memory ? `${memoryUse(ramUsed, memory)} used` : undefined} />
-      {showDisk && (
-        <NodeUsageCell value={diskUsed} max={disk} critical={lowCapacity(disk, free)}
-          detail={disk && free !== undefined ? `${formatBytes(free)} free of ${formatBytes(disk)}` : undefined} />
-      )}
-    </tr>
+        {status && <span className="muted" data-critical={node.status !== "ready" || undefined}>{status}</span>}
+      </h3>
+      <dl>
+        <Usage label="CPU" value={cpu} max={100} />
+        <Usage label="RAM" bytes value={ramUsed} max={memory} critical={lowCapacity(memory, available)} />
+        {showDisk && <Usage label="Docker disk" bytes value={diskUsed} max={disk} critical={lowCapacity(disk, free)} />}
+      </dl>
+    </li>
   );
 }
 
-function NodeUsageCell({ value, max, detail, critical }: {
+function Usage({ label, bytes, value, max, critical }: {
+  label: string;
+  bytes?: boolean;
   value?: number;
   max?: number;
-  detail?: string;
   critical?: boolean;
 }) {
   if (value === undefined || max === undefined || max <= 0) {
-    return <td title="Unavailable"><span aria-hidden="true">—</span><span className="dashboard-node-unavailable">Unavailable</span></td>;
+    return <div><dt>{label}</dt><dd className="muted">Unavailable</dd></div>;
   }
   const used = Math.max(0, Math.min(100, 100 * value / max));
-  const percent = used > 0 && used < 1 ? "<1%" : `${Math.round(used)}%`;
-  return <td title={detail} data-critical={critical || undefined}>{percent}</td>;
+  return (
+    <div data-metric={label} data-critical={critical || undefined}>
+      <dt>{label}</dt>
+      <dd>
+        {bytes && <span className="muted">{memoryUse(value, max)} used</span>}
+        <strong>{used > 0 && used < 1 ? "<1" : Math.round(used)}%</strong>
+      </dd>
+      <dd className="usage-track" aria-hidden="true"><span style={{ width: used + "%" }} /></dd>
+    </div>
+  );
 }
 
 function DeployTarget({ deploy, services }: { deploy: Deploy; services: Service[] }) {
@@ -142,36 +152,62 @@ export function Dashboard() {
   const activeNodes = orderedNodes.filter(({ node }) => node.status === "ready" && node.availability === "active").length;
   const showDisk = orderedNodes.some(({ node }) => node.disk_total !== undefined && node.disk_total > 0 && node.disk_available !== undefined);
   const attention = affectedServices.length + affectedNodes.length;
+  const unavailable = [
+    services.isError && "services",
+    nodes.isError && "nodes",
+    deploys.isError && "deploys",
+  ].filter(Boolean);
+  const failedDeploys = (deployRows ?? []).filter((d) => d.status === "failed");
   const pendingDeploys = (deployRows ?? []).filter((d) => d.status === "pending");
 
   return (
     <div className="dashboard">
       <h1>Overview</h1>
-      {(attention > 0 || pendingDeploys.length > 0) ? (
-        <section className="dashboard-panel dashboard-summary" data-attention={attention > 0 || undefined} aria-labelledby="overview-attention">
-          <h2 id="overview-attention">{attention > 0 ? "Needs attention" : "Pending deploys"}</h2>
+      {unavailable.length > 0 && (
+        <p role="status" className="dashboard-attention">Could not refresh {unavailable.join(", ")}. Overview may be incomplete.</p>
+      )}
+      {(attention > 0 || pendingDeploys.length > 0 || failedDeploys.length > 0) && (
+        <section className="dashboard-panel dashboard-summary" data-attention={attention + failedDeploys.length > 0 || undefined} aria-labelledby="overview-attention">
+          <h2 id="overview-attention">{attention > 0 ? `Needs attention (${attention})` : failedDeploys.length ? "Recent deploy failures" : "Pending deploys"}</h2>
           <ul className="dashboard-list">
             {affectedServices.slice(0, overviewLimit).map((s) => (
               <li key={s.id}>
                 <div><Link to={`/services/${s.id}`}>{s.name}</Link><div className="dashboard-attention">{s.running} of {s.desired} replicas running</div></div>
-                <Link to={`/services/${s.id}/logs`} aria-label={`Logs for ${s.name}`}>Logs</Link>
+                <LinkButton variant="text" to={`/services/${s.id}/logs`} aria-label={`Logs for ${s.name}`}>Logs</LinkButton>
               </li>
             ))}
             {affectedNodes.map(({ node, issues }) => <li key={node.id}><strong>{node.name || node.id}</strong><span className="dashboard-attention">{issues.join(" · ")}</span></li>)}
+            {failedDeploys.length > 0 && (
+              <li><LinkButton variant="text" to="/deploys">Recent deploys failed ({failedDeploys.length} of {deployRows?.length})</LinkButton></li>
+            )}
             {pendingDeploys.map((d) => <li key={d.id}><DeployTarget deploy={d} services={serviceRows ?? []} /><Chip>Pending deploy</Chip></li>)}
           </ul>
-          {affectedServices.length > overviewLimit && <p><Link to="/services">All services</Link></p>}
+          {affectedServices.length > overviewLimit && <p><LinkButton variant="text" to="/services">View all services ({affectedServices.length - overviewLimit} more affected)</LinkButton></p>}
         </section>
-      ) : services.isSuccess && !!serviceRows?.some((s) => s.desired > 0) && (
-        <p className="dashboard-summary muted">No workloads need attention.</p>
       )}
+      <section className="dashboard-panel dashboard-capacity" aria-labelledby="overview-nodes">
+        <div className="dashboard-panel-heading">
+          <h2 id="overview-nodes">Nodes</h2>
+          {activeNodes < orderedNodes.length && <span className="muted">{activeNodes} of {orderedNodes.length} active</span>}
+          {isAdmin && <LinkButton variant="text" to="/nodes">All nodes</LinkButton>}
+        </div>
+        <RefreshWarning error={nodeRows ? nodes.error : null} />
+        {nodes.isPending && <p role="status">Loading nodes…</p>}
+        {!nodeRows && nodes.isError && <p className="error" role="alert">{nodes.error.message}</p>}
+        {nodeRows?.length === 0 && <p>No nodes available.</p>}
+        {orderedNodes.length > 0 && (
+          <ul className="dashboard-nodes">
+            {orderedNodes.map(({ node }) => <NodeMetrics key={node.id} node={node} showDisk={showDisk} linkToNodes={isAdmin} />)}
+          </ul>
+        )}
+      </section>
       <div className="dashboard-panels">
         <section className="dashboard-panel" aria-labelledby="overview-workloads">
           <div className="dashboard-panel-heading">
             <h2 id="overview-workloads">Workloads</h2>
             <div className="dashboard-panel-actions">
-              {isAdmin && <Link to="/stacks/new">Deploy stack</Link>}
-              <Link to="/services">All services</Link>
+              {isAdmin && <LinkButton variant="tonal" to="/stacks/actions/create"><Icon name="add" size={18} />Deploy stack</LinkButton>}
+              <LinkButton variant="text" to="/services">All services</LinkButton>
             </div>
           </div>
           <RefreshWarning error={serviceRows ? services.error : null} />
@@ -179,42 +215,19 @@ export function Dashboard() {
           {!serviceRows && services.isError && <p className="error" role="alert">{services.error.message}</p>}
           {serviceRows && <Workloads services={serviceRows} />}
         </section>
-        <div className="dashboard-secondary">
-          <section className="dashboard-panel" aria-labelledby="overview-nodes">
-            <div className="dashboard-panel-heading"><h2 id="overview-nodes">Nodes</h2>{isAdmin && <Link to="/nodes">All nodes</Link>}</div>
-            <RefreshWarning error={nodeRows ? nodes.error : null} />
-            {nodes.isPending && <p role="status">Loading nodes…</p>}
-            {!nodeRows && nodes.isError && <p className="error" role="alert">{nodes.error.message}</p>}
-            {nodeRows?.length === 0 && <p>No nodes available.</p>}
-            {orderedNodes.length > 0 && (
-              <>
-                <p className="dashboard-node-summary muted">{activeNodes} of {orderedNodes.length} active</p>
-                <table className="dashboard-nodes" aria-label="Node resource usage">
-                  <thead><tr>
-                    <th scope="col">Node</th>
-                    <th scope="col">CPU</th>
-                    <th scope="col">RAM</th>
-                    {showDisk && <th scope="col">Docker disk</th>}
-                  </tr></thead>
-                  <tbody>{orderedNodes.map(({ node }) => <NodeMetrics key={node.id} node={node} showDisk={showDisk} linkToNodes={isAdmin} />)}</tbody>
-                </table>
-              </>
-            )}
-          </section>
-          <section className="dashboard-panel" aria-labelledby="overview-deploys">
-            <div className="dashboard-panel-heading"><h2 id="overview-deploys">Recent deploys</h2><Link to="/deploys">All deploys</Link></div>
-            <RefreshWarning error={deployRows ? deploys.error : null} />
-            {deploys.isPending && <p role="status">Loading deploys…</p>}
-            {!deployRows && deploys.isError && <p className="error" role="alert">{deploys.error.message}</p>}
-            {deployRows?.length === 0 && <p>No deploys yet.</p>}
-            {!!deployRows?.length && <ul className="dashboard-list">
-              {deployRows.map((d) => <li key={d.id}>
-                <div><DeployTarget deploy={d} services={serviceRows ?? []} /><div className="muted"><ActivityTime value={d.started_at} /></div></div>
-                <Chip tone={d.status === "failed" ? "bad" : d.status === "success" ? "ok" : ""}>{d.status}</Chip>
-              </li>)}
-            </ul>}
-          </section>
-        </div>
+        <section className="dashboard-panel" aria-labelledby="overview-deploys">
+          <div className="dashboard-panel-heading"><h2 id="overview-deploys">Recent deploys</h2><LinkButton variant="text" to="/deploys">All deploys</LinkButton></div>
+          <RefreshWarning error={deployRows ? deploys.error : null} />
+          {deploys.isPending && <p role="status">Loading deploys…</p>}
+          {!deployRows && deploys.isError && <p className="error" role="alert">{deploys.error.message}</p>}
+          {deployRows?.length === 0 && <p>No deploys yet.</p>}
+          {!!deployRows?.length && <ul className="dashboard-list">
+            {deployRows.map((d) => <li key={d.id}>
+              <div><DeployTarget deploy={d} services={serviceRows ?? []} /><div className="muted"><ActivityTime value={d.started_at} /></div></div>
+              <Chip tone={d.status === "failed" ? "bad" : d.status === "success" ? "ok" : ""}>{d.status}</Chip>
+            </li>)}
+          </ul>}
+        </section>
       </div>
     </div>
   );
