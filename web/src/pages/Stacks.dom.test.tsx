@@ -43,6 +43,37 @@ test("sorting keeps service rows with their stack and shortens only matching pre
   }
 });
 
+test("search filters stack names, reports no matches and clears the query", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const client = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
+  client.setQueryData(["me"], { role: "viewer" });
+  client.setQueryData(["stacks"], [{ name: "shop" }, { name: "demo" }]);
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  try {
+    await act(() => root.render(
+      <QueryClientProvider client={client}><MemoryRouter><Stacks /></MemoryRouter></QueryClientProvider>,
+    ));
+    const input = host.querySelector<HTMLInputElement>('input[aria-label="Search stacks"]')!;
+    const search = (value: string) => act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await search(" HO ");
+    expect(host.querySelectorAll("tbody tr")).toHaveLength(1);
+    expect(host.querySelector("tbody a")?.textContent).toBe("shop");
+    await search("missing");
+    expect(host.querySelector('[role="status"]')?.textContent).toBe("No matching stacks.");
+    await act(() => host.querySelector<HTMLButtonElement>('[role="search"] button')!.click());
+    expect(input.value).toBe("");
+    expect(host.querySelectorAll("tbody tr")).toHaveLength(2);
+  } finally {
+    await act(() => root.unmount());
+    client.clear();
+    vi.unstubAllGlobals();
+  }
+});
+
 test("renders clean loading text without corrupted ellipsis", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const client = new QueryClient({ defaultOptions: { queries: { enabled: false } } });

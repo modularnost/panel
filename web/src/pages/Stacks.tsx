@@ -6,6 +6,7 @@ import { RefreshWarning } from "../components/RefreshWarning";
 import { atLeast, useMe } from "../auth";
 import { Chip } from "../components/Chip";
 import { Icon } from "../components/Icon";
+import { ListTools } from "../components/ListTools";
 import { Button, LinkButton } from "../components/Button";
 import { Table } from "../components/Table";
 import { sortRows, useTableSort } from "../components/TableSort";
@@ -15,6 +16,7 @@ import type { Stack } from "../api/generated";
 export function Stacks() {
   const me = useMe();
   const [expanded, setExpanded] = useState("");
+  const [search, setSearch] = useState("");
   const now = useClock();
   const sort = useTableSort<Stack>({
     name: (s) => s.name, replicas: (s) => s.running,
@@ -32,6 +34,9 @@ export function Stacks() {
     return <p className="error">{stacks.error.message}</p>;
   }
 
+  const query = search.trim().toLowerCase();
+  const rows = stacks.data.filter((stack) => stack.name.toLowerCase().includes(query));
+
   return (
     <>
       <RefreshWarning error={stacks.error} />
@@ -44,6 +49,12 @@ export function Stacks() {
       {stacks.data.length === 0 ? (
         <p className="muted">No stacks.</p>
       ) : (
+        <ListTools label="Search stacks" value={search} onChange={setSearch}>
+          {search && <Button variant="text" onClick={() => setSearch("")}>Clear filters</Button>}
+        </ListTools>
+      )}
+      {stacks.data.length > 0 && !rows.length && <p role="status">No matching stacks.</p>}
+      {rows.length > 0 && (
         <Table className="stacks-table" scrollLabel="Stacks and services">
           <thead>
             <tr>
@@ -54,7 +65,7 @@ export function Stacks() {
             </tr>
           </thead>
           <tbody>
-            {stacks.data.map((s) => (
+            {rows.map((s) => (
               <Fragment key={s.name}>
               <tr>
                 <td>
