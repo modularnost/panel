@@ -387,7 +387,8 @@ pre {
   padding: 12px 16px;
 }
 
-.webhook-url {
+.webhook-url,
+.token-value {
   box-sizing: border-box;
   display: block;
   inline-size: 100%;
@@ -1645,6 +1646,10 @@ md-outlined-select.compact[data-active="true"] {
     --md-outlined-field-top-space: 14px;
     --md-outlined-field-bottom-space: 14px;
   }
+}
+
+md-dialog > [slot="headline"] {
+  overflow-wrap: anywhere;
 }
 
 md-dialog p {
