@@ -1,0 +1,76 @@
+.token-value {
+  field-sizing: content;
+  overflow-wrap: anywhere;
+  resize: none;
+}
+
+.users-page .network-heading + * { margin-top: 0; }
+.users-page header + * ~ header { margin-top: 32px; }
+.users-page .network-heading .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 16px 24px;
+}
+
+.access-empty {
+  padding: 40px 16px;
+  text-align: center;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: var(--md-sys-shape-medium);
+}
+.access-empty .icon { color: var(--md-sys-color-primary); }
+.access-empty h3 { margin: 12px 0 8px; }
+.access-empty p {
+  margin: auto;
+  max-inline-size: 52ch;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.access-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  padding-block: 8px;
+}
+.access-fields :is(md-outlined-select, md-outlined-text-field) { width: 100%; min-width: 0; }
+.table:has(> .access-list) { container-type: inline-size; }
+.access-list :is(td, th) { overflow-wrap: anywhere; }
+.access-list th[scope="row"] { color: inherit; }
+.access-list tbody tr:last-child > * { border-bottom: 0; }
+.access-list .btn { min-height: 44px; }
+.access-list td:last-child .btn:last-child { color: var(--md-sys-color-error); }
+.access-label { display: none; }
+
+@container (width > 40rem) {
+  .access-list :is(td, th):last-child {
+    width: 1%;
+    text-align: center;
+    white-space: nowrap;
+    padding-inline: 4px;
+  }
+}
+
+@container (max-width: 40rem) {
+  .access-list, .access-list tbody { display: block; }
+  .access-list thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .access-list tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px 4px;
+  }
+  .access-list tr + tr { border-top: 1px solid var(--md-sys-color-outline-variant); }
+  .access-list tbody :is(th, td) { padding: 2px 0; border: 0; }
+  .access-list td:last-child { display: flex; flex-wrap: wrap; }
+  .access-label { display: inline-block; min-width: 5rem; color: var(--md-sys-color-on-surface-variant); }
+}
+
+@media (any-pointer: coarse), (max-width: 600px) {
+  .users-page .btn { min-height: 44px; }
+}
