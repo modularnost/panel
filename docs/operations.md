@@ -14,6 +14,8 @@ In **Settings → Webhooks**, an administrator can create a hook for a service o
 
 Copy the URL when you create a webhook and send a `POST` to trigger it. The panel stores a hash and returns the secret path only at creation. Existing webhook URLs keep working after upgrade. Older database backups and proxy access logs can contain usable URLs, so protect those files and replace any webhook whose URL was exposed. The hook endpoint allows 60 requests per minute per client IP and returns `429` with `Retry-After` above that limit.
 
+Use **Copy URL** before selecting **Done**. If the browser blocks clipboard access, copy the selected text manually. To find a webhook later, search by service or stack name. When multiple hooks share a target, check the webhook ID in the list and the deletion dialog before confirming.
+
 After pushing an image from CI, call the webhook URL.
 
 ```yaml

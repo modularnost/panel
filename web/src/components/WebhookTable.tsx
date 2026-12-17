@@ -1,51 +1,84 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useRef, useState } from "react";
+import { api, call } from "../api/client";
 import type { Webhook } from "../api/generated";
 import { Button } from "./Button";
-import { useDialogs } from "./Dialogs";
+import { Dialog } from "./Dialog";
+import { RelativeTime, useClock } from "./RelativeTime";
 import { Table } from "./Table";
+import "./WebhookTable.css";
 
-type Props = {
-  hooks: Webhook[];
-  busy: boolean;
-  onDelete: (id: number) => void;
-};
+function target(h: Webhook) {
+  return h.action === "force_update" ? h.service : h.stack;
+}
 
-export function WebhookTable({ hooks, busy, onDelete }: Props) {
-  const { confirm } = useDialogs();
-  if (hooks.length === 0) return <p className="muted">No webhooks.</p>;
+function describe(h: Webhook) {
+  return `webhook #${h.id} for ${h.action === "force_update" ? "service" : "stack"} ${target(h)}`;
+}
 
+export function WebhookTable({ hooks }: { hooks: Webhook[] }) {
+  const client = useQueryClient();
+  const now = useClock();
+  const [selected, setSelected] = useState<Webhook | null>(null);
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  const remove = useMutation({
+    mutationFn: (id: number) => call(api.deleteWebhook(id)),
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: ["webhooks"] });
+      close();
+    },
+  });
+  function close() {
+    const button = trigger.current;
+    const main = button?.closest("main");
+    const row = button?.closest("tr");
+    const neighbor = row?.nextElementSibling ?? row?.previousElementSibling;
+    setSelected(null);
+    remove.reset();
+    requestAnimationFrame(() => {
+      if (button?.isConnected) button.focus();
+      else (neighbor?.querySelector<HTMLElement>("td:last-child button") ??
+        main?.querySelector<HTMLElement>("input[type=search], .toolbar button"))?.focus();
+    });
+  }
+
+  if (!hooks.length) return <p className="muted">No webhooks.</p>;
   return (
-    <Table>
-      <thead>
-        <tr>
-          <th>Redeploys</th>
-          <th>Last used</th>
-          <th />
-        </tr>
-      </thead>
-      <tbody>
-        {hooks.map((h) => (
-          <tr key={h.id}>
-            <td>{h.action === "force_update" ? `service ${h.service}` : `stack ${h.stack}`}</td>
-            <td>{h.last_triggered_at ? new Date(h.last_triggered_at).toLocaleString() : "never"}</td>
-            <td>
-              <Button
-                variant="text"
-                disabled={busy}
-                onClick={async () =>
-                  (await confirm({
-                    title: "Delete this webhook?",
-                    message: "Callers using it will start failing.",
-                    action: "Delete",
-                    danger: true,
-                  })) && onDelete(h.id)
-                }
-              >
-                Delete
-              </Button>
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </Table>
+    <>
+      <Table className="webhook-table" aria-label="Webhooks">
+        <thead>
+          <tr>{["Target", "Type", "Last used", "Actions"].map((title) => <th key={title} scope="col">{title}</th>)}</tr>
+        </thead>
+        <tbody>
+          {hooks.map((h) => (
+            <tr key={h.id}>
+              <th scope="row">{target(h)} <span className="muted">#{h.id}</span></th>
+              <td>{h.action === "force_update" ? "Service" : "Stack"}</td>
+              <td><span className="webhook-caption">Last used </span>
+                {h.last_triggered_at ? <RelativeTime value={h.last_triggered_at} now={now} /> : "Never"}
+              </td>
+              <td>
+                <Button variant="text" aria-label={`Delete ${describe(h)}`}
+                  onClick={(event) => { trigger.current = event.currentTarget; setSelected(h); }}>
+                  Delete
+                </Button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </Table>
+      {selected && (
+        <Dialog headline={`Delete webhook #${selected.id}?`} dismissible={!remove.isPending}
+          onDismiss={close} actions={<>
+            <Button variant="text" disabled={remove.isPending} onClick={close}>Cancel</Button>
+            <Button variant="danger" disabled={remove.isPending} onClick={() => remove.mutate(selected.id)}>
+              {remove.isPending ? "Deleting…" : "Delete"}
+            </Button>
+          </>}>
+          <p className="webhook-confirm">Calls to {describe(selected)} will stop working.</p>
+          {remove.isError && <p className="error" role="alert">{remove.error.message}</p>}
+        </Dialog>
+      )}
+    </>
   );
 }

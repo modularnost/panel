@@ -1,0 +1,69 @@
+.webhook-heading .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 16px 24px;
+}
+
+.webhook-empty {
+  padding: 40px 16px;
+  text-align: center;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: var(--md-sys-shape-medium);
+}
+
+.webhook-empty .icon { color: var(--md-sys-color-primary); }
+.webhook-empty h2 { margin: 12px 0 8px; }
+.webhook-empty p {
+  margin: auto;
+  max-inline-size: 52ch;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.webhook-fields {
+  display: grid;
+  gap: 20px;
+  padding-block: 8px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.webhook-fields md-outlined-select { width: 100%; min-width: 0; }
+.webhook-confirm, .webhook-table th { overflow-wrap: anywhere; }
+.webhook-url + [role="status"] { margin-top: 12px; }
+.table:has(> .webhook-table) { container-type: inline-size; }
+.webhook-table th[scope="row"] { color: inherit; }
+@container (width > 40rem) {
+  .webhook-table :is(td, th):last-child {
+    width: 1%;
+    text-align: center;
+    white-space: nowrap;
+    padding-inline: 4px;
+  }
+}
+.webhook-table td:last-child .btn { color: var(--md-sys-color-error); min-height: 44px; }
+.webhook-table tbody tr:last-child > * { border-bottom: 0; }
+.webhook-caption { display: none; }
+
+@container (max-width: 40rem) {
+  .webhook-table, .webhook-table tbody { display: block; }
+  .webhook-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .webhook-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    padding: 12px 4px;
+    column-gap: 8px;
+  }
+  .webhook-table tr + tr { border-top: 1px solid var(--md-sys-color-outline-variant); }
+  .webhook-table tbody :is(th, td) { padding: 2px 0; border: 0; }
+  .webhook-table th[scope="row"] { grid-column: 1 / -1; }
+  .webhook-table td:last-child { grid-column: 2; grid-row: 2 / 4; }
+  .webhook-table td:last-child .btn { min-height: 48px; }
+  .webhook-caption { display: inline; }
+}

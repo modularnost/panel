@@ -17,9 +17,9 @@ export function ServiceWebhooks() {
     queryKey: ["webhooks", s.id],
     queryFn: () => call(api.listServiceWebhooks(s.id)),
   });
-  const reload = () => queryClient.invalidateQueries({ queryKey: ["webhooks", s.id] });
 
   const create = useMutation({
+    gcTime: 0,
     mutationFn: () =>
       call(
         api.createWebhook(
@@ -28,11 +28,7 @@ export function ServiceWebhooks() {
             : { action, stack: s.stack },
         ),
       ),
-    onSuccess: reload,
-  });
-  const remove = useMutation({
-    mutationFn: (id: number) => call(api.deleteWebhook(id)),
-    onSuccess: reload,
+    onSuccess: () => { void queryClient.invalidateQueries({ queryKey: ["webhooks"] }); },
   });
 
   if (hooks.isPending) return <p>Loading…</p>;
@@ -43,19 +39,18 @@ export function ServiceWebhooks() {
   return (
     <>
       <RefreshWarning error={hooks.error} />
-      <WebhookTable hooks={hooks.data} busy={remove.isPending} onDelete={(id) => remove.mutate(id)} />
-      {remove.isError && <p className="error">{remove.error.message}</p>}
+      <WebhookTable hooks={hooks.data} />
 
       <div className="toolbar">
         <Select label="New webhook" value={action} onChange={(v) => setAction(v as typeof action)}>
             <option value="force_update">Redeploy this service</option>
             {s.stack && <option value="stack_redeploy">Redeploy its stack ({s.stack})</option>}
           </Select>
-        <Button onClick={() => create.mutate()} disabled={create.isPending}>
+        <Button onClick={() => create.mutate()} disabled={create.isPending || create.isSuccess}>
           Create
         </Button>
       </div>
-      {create.isError && <p className="error">{create.error.message}</p>}
+      {create.isError && <p className="error" role="alert">{create.error.message}</p>}
       {create.data && <CreatedWebhook path={create.data.path} onDone={create.reset} />}
     </>
   );
