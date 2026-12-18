@@ -41,7 +41,8 @@
   .deploy-table tr { scroll-margin-top: 120px; }
 }
 
-@container (max-width: 42rem) {
+.deploy-log:not(.service-deploys) { container-name: global-deploys; }
+@container global-deploys (max-width: 42rem) {
   .deploy-table, .deploy-table tbody { display: block; }
   .deploy-table thead {
     position: absolute;

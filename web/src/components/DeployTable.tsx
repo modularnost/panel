@@ -30,6 +30,7 @@ export function DeployTable({ deploys, limit, loadOlder }: {
     },
   });
   const rows = history?.rows ?? deploys;
+  const showImage = rows.some(d => d.old_digest || d.new_digest);
   const beforeID = history ? history.beforeID : nextDeployCursor(deploys, limit);
 
   function loadMore() {
@@ -49,16 +50,16 @@ export function DeployTable({ deploys, limit, loadOlder }: {
 
   return <div className="deploy-log service-deploys">
     <table className="deploy-table" aria-label="Service deploys">
-      <thead><tr>{["Time", "Target", "Source", "Initiator", "Status", "Image"].map(label =>
-        <th key={label} scope="col">{label}</th>)}</tr></thead>
+      <thead><tr>{["Time", "Target", "Source", "Initiator", "Status"].map(label =>
+        <th key={label} scope="col">{label}</th>)}{showImage && <th scope="col">Image</th>}</tr></thead>
       <tbody>
-        {!rows.length && <EmptyTableRow columns={6}>No deploys yet</EmptyTableRow>}
+        {!rows.length && <EmptyTableRow columns={showImage ? 6 : 5}>No deploys yet</EmptyTableRow>}
         {rows.map(d => (
           <tr key={d.id} ref={d.id === older.data?.[0]?.id ? first : null} tabIndex={-1}>
             <DeployCells deploy={d} showStack={false} />
-            <td className="mono" data-label="Image">
+            {showImage && <td className="mono" data-label="Image" data-empty={!d.old_digest && !d.new_digest}>
               {[shortDigest(d.old_digest), shortDigest(d.new_digest)].filter(Boolean).join(" → ") || "—"}
-            </td>
+            </td>}
           </tr>
         ))}
       </tbody>
