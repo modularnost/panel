@@ -1,6 +1,7 @@
+import { LoadError } from "./LoadError";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router";
-import { api, call } from "../../api/client";
+import { api, call, retryableQueryError } from "../../api/client";
 import { atLeast, useMe } from "../../auth";
 import { formatBytes, memoryUse, shortDigest } from "../../format";
 import { useService } from "./Layout";
@@ -12,6 +13,8 @@ import { ActivityTime } from "../../components/ActivityTime";
 
 export function Overview() {
   const s = useService();
+  const sameUpdate = s.last_deploy_at && s.swarm_updated_at &&
+    Math.floor(Date.parse(s.last_deploy_at) / 1000) === Math.floor(Date.parse(s.swarm_updated_at) / 1000);
   const { stack } = useParams();
   const me = useMe();
   const queryClient = useQueryClient();
@@ -54,17 +57,19 @@ export function Overview() {
     <>
       <dl className="facts">
         <dt>Stack</dt>
-        <dd>{s.stack ? <Link to={`/stacks/${encodeURIComponent(s.stack)}`}>{s.stack}</Link> : "none"}</dd>
+        <dd>{s.stack ? <Link to={`/stacks/${encodeURIComponent(s.stack)}`}>{s.stack}</Link> : "None"}</dd>
         <dt>Image</dt>
         <dd className="mono">{s.image}</dd>
         <dt>Digest</dt>
-        <dd className="mono">{shortDigest(s.digest) || "not pinned"}</dd>
+        <dd className="mono">{shortDigest(s.digest) || "Not pinned"}</dd>
         <dt>Mode</dt>
-        <dd>{s.mode}</dd>
+        <dd>{s.mode.charAt(0).toUpperCase() + s.mode.slice(1).replaceAll("-", " ")}</dd>
         <dt>Last deploy</dt>
         <dd><ActivityTime value={s.last_deploy_at} /></dd>
-        <dt>Swarm updated</dt>
-        <dd><ActivityTime value={s.swarm_updated_at} /></dd>
+        {!sameUpdate && <>
+          <dt>Swarm updated</dt>
+          <dd><ActivityTime value={s.swarm_updated_at} /></dd>
+        </>}
       </dl>
 
       <div className="actions">
@@ -79,10 +84,10 @@ export function Overview() {
           </Button>
         )}
       </div>
-      {redeploy.isError && <p className="error">{redeploy.error.message}</p>}
-      {remove.isError && <p className="error">{remove.error.message}</p>}
+      {redeploy.isError && <p className="error" role="alert">{redeploy.error.message}</p>}
+      {remove.isError && <p className="error" role="alert">{remove.error.message}</p>}
       {redeploy.isSuccess && (
-        <p className="muted">
+        <p className="muted" role="status">
           Redeployed
           {redeploy.data.new_digest
             ? `: ${shortDigest(redeploy.data.old_digest)} → ${shortDigest(redeploy.data.new_digest)}`
@@ -97,12 +102,13 @@ export function Overview() {
       )}
 
       <h2>Replicas</h2>
-      {stats.isError && <p className="error">{stats.error.message}</p>}
+      {stats.isPending && <p role="status">Loading replicas…</p>}
+      {stats.isError && <LoadError message={stats.error.message} busy={stats.isFetching} retry={() => stats.refetch()} />}
       {stats.data?.some((row) => row.partial) && (
         <Banner tone="warning">Some nodes did not report; numbers cover only part of the cluster.</Banner>
       )}
-      {stats.data && (
-        <Table>
+      {stats.data && (!stats.isError || retryableQueryError(stats.error)) && (
+        <Table className="service-list" scrollLabel="Replicas">
           <thead>
             <tr>
               <th>Node</th>
@@ -116,17 +122,17 @@ export function Overview() {
             {!stats.data.length && <EmptyTableRow columns={5}>No running replicas</EmptyTableRow>}
             {stats.data.map((r, i) => (
               <tr key={`${r.node}/${r.slot}/${i}`}>
-                <td>{r.node}</td>
+                <td data-label="Node">{r.node}</td>
                 {r.error ? (
                   <td colSpan={4} className="error">
                     {r.error}
                   </td>
                 ) : (
                   <>
-                    <td>{r.slot || ""}</td>
-                    <td>{r.cpu.toFixed(1)}%</td>
-                    <td>{memoryUse(r.mem, r.mem_limit)}</td>
-                    <td>
+                    <td data-label="Replica">{r.slot || ""}</td>
+                    <td data-label="CPU">{r.cpu.toFixed(1)}%</td>
+                    <td data-label="Memory">{memoryUse(r.mem, r.mem_limit)}</td>
+                    <td data-label="Network in / out">
                       {formatBytes(r.net_rx)} / {formatBytes(r.net_tx)}
                     </td>
                   </>

@@ -1,3 +1,4 @@
+import { LoadError } from "./LoadError";
 import { useQuery } from "@tanstack/react-query";
 import { api, call, retryableQueryError } from "../../api/client";
 import { DeployTable } from "../../components/DeployTable";
@@ -14,9 +15,9 @@ export function ServiceDeploys() {
     refetchInterval: 5000,
   });
 
-  if (deploys.isPending) return <p>Loading…</p>;
+  if (deploys.isPending) return <p role="status">Loading…</p>;
   if (deploys.isError && (deploys.data === undefined || !retryableQueryError(deploys.error))) {
-    return <p className="error">{deploys.error.message}</p>;
+    return <LoadError message={deploys.error.message} busy={deploys.isFetching} retry={() => deploys.refetch()} />;
   }
   return (
     <>

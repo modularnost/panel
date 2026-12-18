@@ -1,13 +1,12 @@
 import { useMutation } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Deploy } from "../api/generated";
 import { mergeDeploys, nextDeployCursor } from "../deployHistory";
-import { formatTime, shortDigest } from "../format";
+import { shortDigest } from "../format";
 import { Button } from "./Button";
-import { Chip, type Tone } from "./Chip";
-import { EmptyTableRow, Table } from "./Table";
-
-const STATUS_TONE: Record<string, Tone> = { success: "ok", failed: "bad", pending: "" };
+import { DeployCells } from "./DeployCells";
+import { EmptyTableRow } from "./Table";
+import "../pages/Deploys.css";
 
 export function DeployTable({ deploys, limit, loadOlder }: {
   deploys: Deploy[];
@@ -18,6 +17,9 @@ export function DeployTable({ deploys, limit, loadOlder }: {
   useEffect(() => {
     setHistory((previous) => previous && { ...previous, rows: mergeDeploys(deploys, previous.rows) });
   }, [deploys]);
+  const first = useRef<HTMLTableRowElement>(null);
+  const more = useRef<HTMLDivElement>(null);
+  const requested = useRef(false);
   const older = useMutation({
     mutationFn: loadOlder,
     onSuccess: (page) => {
@@ -32,56 +34,44 @@ export function DeployTable({ deploys, limit, loadOlder }: {
 
   function loadMore() {
     if (beforeID === undefined || older.isPending) return;
+    requested.current = true;
     setHistory((previous) => previous ?? { rows: deploys, beforeID });
     older.mutate(beforeID);
   }
 
+  useEffect(() => {
+    if (!requested.current || older.isPending) return;
+    requested.current = false;
+    if (document.activeElement === document.body || more.current?.contains(document.activeElement)) {
+      (first.current ?? more.current?.querySelector("button") ?? more.current)?.focus();
+    }
+  }, [older.isPending]);
 
-  const table = (
-    <Table>
-      <thead>
-        <tr>
-          <th>When</th>
-          <th>Target</th>
-          <th>Source</th>
-          <th>By</th>
-          <th>Status</th>
-          <th>Image</th>
-        </tr>
-      </thead>
+  return <div className="deploy-log service-deploys">
+    <table className="deploy-table" aria-label="Service deploys">
+      <thead><tr>{["Time", "Target", "Source", "Initiator", "Status", "Image"].map(label =>
+        <th key={label} scope="col">{label}</th>)}</tr></thead>
       <tbody>
         {!rows.length && <EmptyTableRow columns={6}>No deploys yet</EmptyTableRow>}
-        {rows.map((d) => (
-          <tr key={d.id}>
-            <td>{formatTime(d.started_at)}</td>
-            <td>
-              {d.service || d.stack}
-              {d.service && d.stack ? <span className="muted"> · {d.stack}</span> : null}
-            </td>
-            <td>{d.source}</td>
-            <td>{d.triggered_by ?? ""}</td>
-            <td>
-              <Chip tone={STATUS_TONE[d.status] ?? ""}>{d.status}</Chip>
-              {d.error ? <div className="error">{d.error}</div> : null}
-            </td>
-            <td className="mono">
-              {d.old_digest || d.new_digest ? `${shortDigest(d.old_digest)} → ${shortDigest(d.new_digest)}` : ""}
+        {rows.map(d => (
+          <tr key={d.id} ref={d.id === older.data?.[0]?.id ? first : null} tabIndex={-1}>
+            <DeployCells deploy={d} showStack={false} />
+            <td className="mono" data-label="Image">
+              {[shortDigest(d.old_digest), shortDigest(d.new_digest)].filter(Boolean).join(" → ") || "—"}
             </td>
           </tr>
         ))}
       </tbody>
-    </Table>
-  );
-
-  return (
-    <>
-      {table}
+    </table>
+    <div className="deploy-more" ref={more} tabIndex={-1}>
       {older.isError && <p className="error" role="alert">{older.error.message}</p>}
+      <span role="status">{older.isSuccess && (older.data.length
+        ? `Loaded ${older.data.length} more. ${rows.length} total.` : "No more deploys.")}</span>
       {beforeID !== undefined && (
-        <Button type="button" variant="tonal" disabled={older.isPending} onClick={loadMore}>
-          Load more
+        <Button type="button" variant="outlined" disabled={older.isPending} onClick={loadMore}>
+          {older.isPending ? "Loading…" : older.isError ? "Retry" : "Load more"}
         </Button>
       )}
-    </>
-  );
+    </div>
+  </div>;
 }

@@ -1,3 +1,4 @@
+import { LoadError } from "./LoadError";
 import { useQuery } from "@tanstack/react-query";
 import { matchPath, Outlet, useLocation, useOutletContext, useParams } from "react-router";
 import { api, call, retryableQueryError } from "../../api/client";
@@ -9,6 +10,7 @@ import { useModules, serviceTabs } from "../../modules";
 import { Chip } from "../../components/Chip";
 import { Icon, type IconName } from "../../components/Icon";
 import { Tab } from "../../components/Tabs";
+import "./Service.css";
 
 // The tabs of a service share the one service the layout loads.
 export function useService() {
@@ -28,9 +30,9 @@ export function ServiceLayout() {
 
   const modules = useModules();
 
-  if (service.isPending) return <p>Loading…</p>;
+  if (service.isPending) return <p role="status">Loading…</p>;
   if (service.isError && (service.data === undefined || !retryableQueryError(service.error))) {
-    return <p className="error">{service.error.message}</p>;
+    return <LoadError message={service.error.message} busy={service.isFetching} retry={() => service.refetch()} />;
   }
   const s = service.data;
   const more: { title: string; to: string; icon: IconName }[] = [
@@ -77,7 +79,7 @@ export function ServiceLayout() {
           }}
         >
           <summary className={active ? "active" : undefined} aria-label={active && `More service pages, current page ${active.title}`}>
-            <span>{active?.title ?? "More"}</span>
+            <span>{active?.to.startsWith("module/") ? active.title : "More"}</span>
             <Icon name="chevron_right" size={16} />
           </summary>
           <div className="service-more-links">
@@ -85,7 +87,7 @@ export function ServiceLayout() {
           </div>
         </details>
       </nav>
-      <Outlet context={s} />
+      <div className="service-content" key={s.id}><Outlet context={s} /></div>
     </>
   );
 }

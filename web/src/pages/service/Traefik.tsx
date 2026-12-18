@@ -1,3 +1,4 @@
+import { LoadError } from "./LoadError";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useState } from "react";
 import { api, call, retryableQueryError } from "../../api/client";
@@ -43,27 +44,30 @@ export function Traefik() {
     },
   });
 
+  const portError = port && (!/^[0-9]+$/.test(port) || Number(port) < 1 || Number(port) > 65535)
+    ? "Enter a port from 1 to 65535." : undefined;
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    save.mutate();
+    if (!portError && !save.isPending) save.mutate();
   };
 
-  if (current.isPending) return <p>Loading…</p>;
+  if (current.isPending) return <p role="status">Loading…</p>;
   if (current.isError && (current.data === undefined || !retryableQueryError(current.error))) {
-    return <p className="error">{current.error.message}</p>;
+    return <LoadError message={current.error.message} busy={current.isFetching} retry={() => current.refetch()} />;
   }
 
   return (
     <form className="form" onSubmit={submit}>
+      <h2>Traefik</h2>
       <RefreshWarning error={current.error} />
-      <TextField label="Host" value={host} onChange={setHost} placeholder="app.example.com" />
-      <TextField label="Container port" value={port} onChange={setPort} inputMode="numeric" pattern="[0-9]*" placeholder="8080" />
-      <TextField label="Entrypoint" value={entrypoint} onChange={setEntrypoint} placeholder="websecure" />
-      <TextField label="Certificate resolver" value={resolver} onChange={setResolver} placeholder="empty: plain HTTP" />
-      {!host && !port && <p className="muted">With no host and no port the service is taken off Traefik.</p>}
-      {save.isError && <p className="error">{save.error.message}</p>}
-      {save.isSuccess && <p className="muted">Saved. Traefik picks it up on its own.</p>}
-      <Button disabled={save.isPending}>{save.isPending ? "Saving…" : "Save"}</Button>
+      <TextField label="Host" value={host} disabled={save.isPending} onChange={value => { setHost(value); save.reset(); }} placeholder="app.example.com" />
+      <TextField label="Container port" value={port} disabled={save.isPending} onChange={value => { setPort(value); save.reset(); }} inputMode="numeric" error={portError} placeholder="8080" />
+      <TextField label="Entrypoint" value={entrypoint} disabled={save.isPending} onChange={value => { setEntrypoint(value); save.reset(); }} placeholder="websecure" />
+      <TextField label="Certificate resolver" value={resolver} disabled={save.isPending} onChange={value => { setResolver(value); save.reset(); }} placeholder="empty: plain HTTP" />
+      {!host.trim() && !port && <p className="muted">With no host and no port the service is taken off Traefik.</p>}
+      {save.isError && <p className="error" role="alert">{save.error.message}</p>}
+      {save.isSuccess && <p role="status">Saved.</p>}
+      <Button disabled={save.isPending || !!portError}>{save.isPending ? "Saving…" : "Save"}</Button>
     </form>
   );
 }

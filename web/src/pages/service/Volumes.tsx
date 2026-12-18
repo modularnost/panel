@@ -1,5 +1,6 @@
+import { LoadError } from "./LoadError";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useState, type FormEvent } from "react";
+import { useId, useRef, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { api, call } from "../../api/client";
 import type { Node, ServiceVolume, Volume } from "../../api/generated";
@@ -20,6 +21,12 @@ type ServiceVolumesViewProps = {
   canAttach: boolean;
   loading: boolean;
   error?: string;
+  retry?: () => void;
+  nodesLoading?: boolean;
+  nodeError?: string;
+  retryNodes?: () => void;
+  volumeError?: string;
+  retryVolumes?: () => void;
   attachOpen: boolean;
   onOpenAttach: () => void;
   onCloseAttach: () => void;
@@ -40,25 +47,38 @@ type ServiceVolumesViewProps = {
 
 export function ServiceVolumesView(props: ServiceVolumesViewProps) {
   const formId = useId();
+  const heading = useRef<HTMLElement>(null);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (wasOpen.current && !props.attachOpen) {
+      heading.current?.querySelector("button")?.focus();
+    }
+    wasOpen.current = props.attachOpen;
+  }, [props.attachOpen]);
+  const blocked = props.loading || !!props.error || !!props.nodeError;
   const nodeNames = new Map(props.nodes.map((n) => [n.id, n.hostname]));
   const healthy = props.nodes.filter((n) => n.status === "ready" && n.availability === "active");
   const pinnedNode = props.volumes.find((v) => v.node)?.node ?? "";
 
+  const hasNode = healthy.some(n => n.id === props.nodeID);
   return (
     <>
-      <header className="toolbar network-heading">
+      <header ref={heading} className="toolbar network-heading">
         <h2>Volumes</h2>
         {props.canAttach && (
-          <Button variant="tonal" onClick={props.onOpenAttach} disabled={healthy.length === 0}>
+          <Button variant="tonal" onClick={props.onOpenAttach} disabled={blocked || !hasNode}>
             Attach volume
           </Button>
         )}
       </header>
-      {props.loading && <p>Loading…</p>}
-      {props.error && <p className="error" role="alert">{props.error}</p>}
+      {props.loading && <p role="status">Loading…</p>}
+      {props.error && <LoadError message={props.error} retry={props.retry} />}
+      {props.nodeError && <LoadError message={props.nodeError} retry={props.retryNodes} />}
+      {props.canAttach && !blocked && !hasNode && !props.nodesLoading &&
+        <p role="status" className="muted">No active node available for this service.</p>}
       {props.attached && <p role="status">Attached {props.attached}.</p>}
-      {!props.loading && (
-        <Table scrollLabel="Service volumes">
+      {!props.loading && !props.error && (
+        <Table className="service-list" scrollLabel="Service volumes">
           <thead>
             <tr>
               <th scope="col">Volume</th>
@@ -74,9 +94,9 @@ export function ServiceVolumesView(props: ServiceVolumesViewProps) {
                 <th scope="row">
                   {v.node ? <Link to={volumePath(v.node, v.name)}>{v.name}</Link> : v.name}
                 </th>
-                <td>{v.node ? (nodeNames.get(v.node) ?? v.node) : <span className="muted">Any</span>}</td>
-                <td className="mono">{v.target}</td>
-                <td>{v.read_only ? "Read-only" : "Read-write"}</td>
+                <td data-label="Node">{v.node ? (nodeNames.get(v.node) ?? v.node) : <span className="muted">Any</span>}</td>
+                <td data-label="Container path" className="mono">{v.target}</td>
+                <td data-label="Access">{v.read_only ? "Read-only" : "Read-write"}</td>
               </tr>
             ))}
           </tbody>
@@ -86,6 +106,7 @@ export function ServiceVolumesView(props: ServiceVolumesViewProps) {
       {props.canAttach && props.attachOpen && (
         <Dialog
           headline="Attach volume"
+          dismissible={!props.attaching}
           onDismiss={() => {
             if (!props.attaching) props.onCloseAttach();
           }}
@@ -94,7 +115,8 @@ export function ServiceVolumesView(props: ServiceVolumesViewProps) {
               <Button type="button" variant="text" disabled={props.attaching} onClick={props.onCloseAttach}>
                 Cancel
               </Button>
-              <Button form={formId} disabled={props.attaching || !props.nodeID || !props.volumeName || !props.target.trim()}>
+              <Button form={formId} disabled={blocked || !hasNode || !!props.volumeError || props.nodeVolumesLoading ||
+                props.attaching || !props.volumeName || !props.target.trim()}>
                 {props.attaching ? "Attaching…" : "Attach"}
               </Button>
             </>
@@ -111,9 +133,10 @@ export function ServiceVolumesView(props: ServiceVolumesViewProps) {
                 </option>
               ))}
             </Select>
+            {props.volumeError && <LoadError message={props.volumeError} retry={props.retryVolumes} />}
             <Select label="Volume" value={props.volumeName} onChange={props.onVolumeName} disabled={props.attaching || props.nodeVolumesLoading || props.nodeVolumes.length === 0} required>
               {props.nodeVolumes.length === 0 ? (
-                <option value="">{props.nodeVolumesLoading ? "Loading…" : "No local volumes on this node"}</option>
+                <option value="">{props.nodeVolumesLoading ? "Loading…" : props.volumeError ? "Unavailable" : "No local volumes on this node"}</option>
               ) : (
                 props.nodeVolumes.map((v) => (
                   <option key={v.name} value={v.name}>
@@ -167,7 +190,7 @@ export function ServiceVolumes() {
     queryFn: ({ signal }) => call(api.listNodeVolumes(selectedNode, { signal })),
     enabled: attachOpen && !!selectedNode,
   });
-  const choices = nodeVolumes.data ?? [];
+  const choices = nodeVolumes.isError ? [] : nodeVolumes.data ?? [];
   const selectedVolume = choices.some((v) => v.name === volumeName) ? volumeName : choices[0]?.name ?? "";
 
   const attach = useMutation({
@@ -192,6 +215,12 @@ export function ServiceVolumes() {
       nodeVolumes={choices}
       canAttach={canAttach}
       loading={mounts.isPending}
+      retry={() => mounts.refetch()}
+      nodesLoading={nodes.isPending}
+      nodeError={nodes.error?.message}
+      retryNodes={() => nodes.refetch()}
+      volumeError={nodeVolumes.error?.message}
+      retryVolumes={() => nodeVolumes.refetch()}
       error={mounts.isError ? mounts.error.message : undefined}
       attachOpen={attachOpen}
       onOpenAttach={() => {
@@ -222,6 +251,8 @@ export function ServiceVolumes() {
       attached={attached}
       onAttach={(e) => {
         e.preventDefault();
+        if (!mounts.isSuccess || !nodes.isSuccess || !nodeVolumes.isSuccess || !selectedVolume ||
+            !healthy.some(n => n.id === selectedNode) || !target.trim() || attach.isPending) return;
         attach.mutate();
       }}
     />
