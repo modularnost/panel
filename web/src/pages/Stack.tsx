@@ -9,7 +9,7 @@ import { ComposeEditor } from "../components/ComposeEditor";
 import { Button } from "../components/Button";
 import { useDialogs } from "../components/Dialogs";
 import { Chip } from "../components/Chip";
-import { Table } from "../components/Table";
+import { EmptyTableRow, Table } from "../components/Table";
 import { useTableSort } from "../components/TableSort";
 import { ActivityTime } from "../components/ActivityTime";
 import type { Service } from "../api/generated";
@@ -91,38 +91,35 @@ export function Stack() {
       {redeploy.isSuccess && <p className="muted">Redeployed.</p>}
 
       <h2>Services</h2>
-      {s.services.length === 0 ? (
-        <p className="muted">No services are running.</p>
-      ) : (
-        <Table>
-          <thead>
-            <tr>
-              {serviceSort.header("name", "Service")}
-              {serviceSort.header("image", "Image")}
-              {serviceSort.header("replicas", "Running replicas")}
-              {serviceSort.header("deploy", "Last deploy")}
-              {serviceSort.header("updated", "Swarm updated")}
+      <Table>
+        <thead>
+          <tr>
+            {serviceSort.header("name", "Service")}
+            {serviceSort.header("image", "Image")}
+            {serviceSort.header("replicas", "Running replicas")}
+            {serviceSort.header("deploy", "Last deploy")}
+            {serviceSort.header("updated", "Swarm updated")}
+          </tr>
+        </thead>
+        <tbody>
+          {!s.services.length && <EmptyTableRow columns={5}>No services</EmptyTableRow>}
+          {serviceSort.rows(s.services).map((svc) => (
+            <tr key={svc.id}>
+              <td>
+                <Link to={`/stacks/${encodeURIComponent(s.name)}/services/${svc.id}`}>{svc.name}</Link>
+              </td>
+              <td className="mono">{svc.image}</td>
+              <td>
+                <Chip tone={svc.healthy ? "ok" : "bad"}>
+                  {svc.running}/{svc.desired}
+                </Chip>
+              </td>
+              <td><ActivityTime value={svc.last_deploy_at} /></td>
+              <td><ActivityTime value={svc.swarm_updated_at} /></td>
             </tr>
-          </thead>
-          <tbody>
-            {serviceSort.rows(s.services).map((svc) => (
-              <tr key={svc.id}>
-                <td>
-                  <Link to={`/stacks/${encodeURIComponent(s.name)}/services/${svc.id}`}>{svc.name}</Link>
-                </td>
-                <td className="mono">{svc.image}</td>
-                <td>
-                  <Chip tone={svc.healthy ? "ok" : "bad"}>
-                    {svc.running}/{svc.desired}
-                  </Chip>
-                </td>
-                <td><ActivityTime value={svc.last_deploy_at} /></td>
-                <td><ActivityTime value={svc.swarm_updated_at} /></td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
-      )}
+          ))}
+        </tbody>
+      </Table>
 
       {admin && s.self && (
         <p className="muted">This is the panel's own stack.</p>

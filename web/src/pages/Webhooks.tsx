@@ -36,20 +36,12 @@ export function Webhooks() {
           <Button variant="text" disabled={hooks.isFetching} onClick={() => hooks.refetch()}>Retry</Button>
         </div>
       )}
-      {rows?.length === 0 && (
-        <section className="webhook-empty">
-          <Icon name="webhook" size={32} />
-          <h2>No webhooks yet</h2>
-          <p>Use a webhook to redeploy a service or stack from your CI pipeline. Send a POST request to its unique URL.</p>
-        </section>
-      )}
       {rows && rows.length > 0 && (
         <ListTools label="Search services or stacks" value={search} onChange={setSearch}>
           {search && <Button variant="text" onClick={() => setSearch("")}>Clear filters</Button>}
         </ListTools>
       )}
-      {matches && matches.length > 0 && <WebhookTable hooks={matches} />}
-      {rows && rows.length > 0 && !matches?.length && <p role="status">No matching webhooks.</p>}
+      {matches && <WebhookTable hooks={matches} filtered={Boolean(query)} />}
       {creating && <NewWebhook onClose={() => {
         setCreating(false);
         requestAnimationFrame(() => heading.current?.querySelector("button")?.focus());

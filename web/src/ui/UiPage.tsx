@@ -5,7 +5,7 @@ import { api, call, retryableQueryError } from "../api/client";
 import { RefreshWarning } from "../components/RefreshWarning";
 import { Banner } from "../components/Banner";
 import { Chip, type Tone } from "../components/Chip";
-import { Table } from "../components/Table";
+import { EmptyTableRow, Table } from "../components/Table";
 import { ButtonBlock, FormBlock } from "./Action";
 import { Chart, CursorProvider, type ChartBlock } from "./Chart";
 import { type Block, formatUnix, formatValue, groupStats, linkTarget } from "./document";
@@ -256,7 +256,6 @@ function cellText(value: unknown, type: string): string {
 function TableBlock({ block, module }: { block: Block; module: string }) {
   const columns = list(block.columns);
   const rows = list(block.rows);
-  if (rows.length === 0) return <p className="muted">{str(block.empty) || "Nothing here."}</p>;
   return (
     <Table>
       <thead>
@@ -269,6 +268,7 @@ function TableBlock({ block, module }: { block: Block; module: string }) {
         </tr>
       </thead>
       <tbody>
+        {!rows.length && <EmptyTableRow columns={columns.length}>{str(block.empty) || "No records"}</EmptyTableRow>}
         {rows.map((row, r) => (
           <tr key={r}>
             {columns.map((c, i) => {

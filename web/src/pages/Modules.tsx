@@ -1,3 +1,4 @@
+import { EmptyState } from "../components/EmptyState";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, Outlet } from "react-router";
@@ -69,10 +70,10 @@ export function InstalledModules() {
       {uninstall.isError && <p className="error" role="alert">{uninstall.error.message}</p>}
       {changePermissions.isError && <p className="error" role="alert">{changePermissions.error.message}</p>}
       {modules.data.length === 0 ? (
-        <div className="module-card module-empty">
-          <h2>No installed modules</h2>
+        <>
+          <EmptyState label="installed modules" />
           {admin && <LinkButton variant="tonal" to="/modules/catalog">Browse catalog</LinkButton>}
-        </div>
+        </>
       ) : (
         <div className="module-grid">
           {modules.data.map((m) => {

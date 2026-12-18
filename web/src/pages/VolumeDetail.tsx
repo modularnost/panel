@@ -13,7 +13,7 @@ import { useDialogs } from "../components/Dialogs";
 import { Icon } from "../components/Icon";
 import { Select } from "../components/Select";
 import { Switch } from "../components/Switch";
-import { Table } from "../components/Table";
+import { EmptyTableRow, Table } from "../components/Table";
 import { TextField } from "../components/TextField";
 
 export function deleteBlockReason(volume: Pick<Volume, "services">): string | undefined {
@@ -178,15 +178,18 @@ export function VolumeDetailView({ volume: v, nodeHostname, admin, deleting, del
       {admin && <Button variant="tonal" onClick={() => { setAttached(""); setOpen(true); }}>Attach to service</Button>}
     </header>
     {attached && <p role="status">Attached to {attached}.</p>}
-    {v.mounts?.length ? <Table className="network-services resource-mounts" scrollLabel="Service mounts">
+    {v.mounts?.length || !v.services.length ? <Table className="network-services resource-mounts" scrollLabel="Service mounts">
       <thead><tr>{["Service", "Stack", "Container path", "Access"].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
-      <tbody>{v.mounts.map(m => <tr key={JSON.stringify([m.id, m.target])}>
-        <th scope="row"><Link to={`/services/${m.id}/volumes`}>{m.service}</Link></th>
-        <td data-label="Stack">{m.stack ? stackLink(m.stack) : "—"}</td>
-        <td data-label="Container path"><code>{m.target}</code></td>
-        <td data-label="Access">{access(m.read_only)}</td>
-      </tr>)}</tbody>
-    </Table> : <p className="muted">{v.services.length ? v.services.join(", ") : "No Swarm services use this volume."}</p>}
+      <tbody>
+        {!v.mounts?.length && <EmptyTableRow columns={4}>No Swarm services use this volume</EmptyTableRow>}
+        {v.mounts?.map(m => <tr key={JSON.stringify([m.id, m.target])}>
+          <th scope="row"><Link to={`/services/${m.id}/volumes`}>{m.service}</Link></th>
+          <td data-label="Stack">{m.stack ? stackLink(m.stack) : "—"}</td>
+          <td data-label="Container path"><code>{m.target}</code></td>
+          <td data-label="Access">{access(m.read_only)}</td>
+        </tr>)}
+      </tbody>
+    </Table> : <p className="muted">{v.services.join(", ")}</p>}
     {admin && open && <AttachDialog volume={v} hostname={nodeHostname} close={name => { setOpen(false); setAttached(name ?? ""); }} />}
   </>;
 }

@@ -3,7 +3,7 @@ import { api, call, retryableQueryError } from "../api/client";
 import { Banner } from "../components/Banner";
 import { RefreshWarning } from "../components/RefreshWarning";
 import { formatBytes } from "../format";
-import { Table } from "../components/Table";
+import { EmptyTableRow, Table } from "../components/Table";
 import "./Resources.css";
 
 function BytePair({ first, second }: { first: number; second?: number }) {
@@ -32,13 +32,12 @@ export function Resources() {
       <div role="status">
         {stats.isPending && <p>Loading resources…</p>}
         {failed && <p className="error">{stats.error.message}</p>}
-        {rows?.length === 0 && <p>Nothing is running.</p>}
       </div>
       {rows && <RefreshWarning error={stats.error} />}
       {rows?.some((row) => row.partial) && (
         <Banner tone="warning">Some nodes did not report; numbers cover only part of the cluster.</Banner>
       )}
-      {rows && rows.length > 0 && (
+      {rows && (
         <Table scrollLabel="Resource usage by service, replica and node" className="resources-table">
           <thead>
             <tr>
@@ -52,6 +51,7 @@ export function Resources() {
             </tr>
           </thead>
           <tbody>
+            {!rows.length && <EmptyTableRow columns={7}>No running replicas</EmptyTableRow>}
             {rows.map((s, i) => (
               <tr key={`${s.node}/${s.service}/${s.slot}/${i}`}>
                 <th scope="row">{s.service || "—"}</th>

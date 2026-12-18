@@ -38,7 +38,9 @@ test("services combine search and health filters and clear both", async () => {
       health.value = "unhealthy";
       health.dispatchEvent(new Event("change"));
     });
-    expect(host.textContent).toContain("No matching services.");
+    expect(host.textContent).toContain("No matching services");
+    expect(host.querySelectorAll("thead th")).toHaveLength(4);
+    expect(host.querySelector("tbody .empty-table-row td")?.getAttribute("colspan")).toBe("4");
     await act(() => host.querySelector<HTMLButtonElement>(".list-tools button")!.click());
     expect(input.value).toBe("");
     expect(host.querySelectorAll("tbody tr")).toHaveLength(2);

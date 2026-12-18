@@ -3148,6 +3148,59 @@
               "minimum": 1,
               "type": "integer"
             }
+          },
+          {
+            "description": "Match service, stack or initiator",
+            "explode": false,
+            "in": "query",
+            "name": "search",
+            "schema": {
+              "description": "Match service, stack or initiator",
+              "maxLength": 256,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "enum": [
+                "pending",
+                "success",
+                "failed"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "source",
+            "schema": {
+              "enum": [
+                "api",
+                "module",
+                "rollback",
+                "update",
+                "webhook",
+                "ui"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deploys started in the last N hours",
+            "explode": false,
+            "in": "query",
+            "name": "hours",
+            "schema": {
+              "description": "Deploys started in the last N hours",
+              "format": "int64",
+              "maximum": 8760,
+              "minimum": 1,
+              "type": "integer"
+            }
           }
         ],
         "responses": {

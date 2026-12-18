@@ -214,10 +214,14 @@ func (s *Server) registerStacks(api huma.API, viewer huma.Middlewares) {
 		OperationID: "list-deploys", Method: http.MethodGet, Path: "/api/v1/deploys",
 		Summary: "Recent deploys, newest first", Middlewares: viewer, Security: signedIn,
 	}, func(ctx context.Context, in *struct {
-		Limit    int   `query:"limit" default:"100" minimum:"1" maximum:"500"`
-		BeforeID int64 `query:"before_id" minimum:"1" doc:"Return deploys with IDs below this ID"`
+		Limit    int    `query:"limit" default:"100" minimum:"1" maximum:"500"`
+		BeforeID int64  `query:"before_id" minimum:"1" doc:"Return deploys with IDs below this ID"`
+		Search   string `query:"search" maxLength:"256" doc:"Match service, stack or initiator"`
+		Status   string `query:"status" enum:"pending,success,failed"`
+		Source   string `query:"source" enum:"api,module,rollback,update,webhook,ui"`
+		Hours    int    `query:"hours" minimum:"1" maximum:"8760" doc:"Deploys started in the last N hours"`
 	}) (*deployListOutput, error) {
-		events, err := s.DB.RecentDeploys(in.Limit, in.BeforeID)
+		events, err := s.DB.FilteredDeploys(store.DeployFilter{Search: in.Search, Status: in.Status, Source: in.Source, Hours: in.Hours}, in.Limit, in.BeforeID)
 		if err != nil {
 			return nil, backendProblem(http.StatusInternalServerError, "internal", err)
 		}

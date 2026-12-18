@@ -8,7 +8,7 @@ import { Button } from "../components/Button";
 import { Dialog } from "../components/Dialog";
 import { ListTools } from "../components/ListTools";
 import { Select } from "../components/Select";
-import { Table } from "../components/Table";
+import { EmptyTableRow, Table } from "../components/Table";
 import { useTableSort } from "../components/TableSort";
 import { TextField } from "../components/TextField";
 
@@ -83,7 +83,7 @@ export function VolumesView(props: VolumesViewProps) {
           </Button>
         )}
       </header>
-      <ListTools label="Search volumes" value={props.search} onChange={props.onSearch}>
+      {Boolean(props.volumes.length || props.search || props.usage || props.nodeFilter) && <ListTools label="Search volumes" value={props.search} onChange={props.onSearch}>
         <Select variant="compact" aria-label="Node" value={props.nodeFilter} onChange={props.onNodeFilter}>
           <option value="">All nodes</option>
           {props.nodeFilter && !nodeNames.has(props.nodeFilter) && <option value={props.nodeFilter}>Unknown node</option>}
@@ -94,7 +94,7 @@ export function VolumesView(props: VolumesViewProps) {
           <option value="attached">With services</option>
           <option value="none">No services</option>
         </Select>
-      </ListTools>
+      </ListTools>}
       {props.createdName && <p role="status">Created volume {props.createdName}.</p>}
       {(props.error || props.unavailableNodes.length > 0) && (
         <p role="alert" className="error">
@@ -102,46 +102,47 @@ export function VolumesView(props: VolumesViewProps) {
           <Button variant="text" disabled={props.retrying} onClick={props.retry}>Retry</Button>
         </p>
       )}
-      <div role="status" className={rows.length && !props.loading ? "inventory-count" : "muted"}>
-        {props.loading ? "Loading volumes…" : rows.length ? `${rows.length} volume${rows.length === 1 ? "" : "s"} shown`
-          : props.error || props.unavailableNodes.length ? null
-          : props.search || props.usage ? "No volumes match these filters." : "No local volumes."}
-      </div>
-      {rows.length > 0 && (
+      {(props.loading || rows.length > 0) && ( <div role="status" className={rows.length && !props.loading ? "inventory-count" : "muted"}>
+        {props.loading ? "Loading volumes…" : `${rows.length} volume${rows.length === 1 ? "" : "s"} shown`}
+      </div>)}
+      {(rows.length > 0 || (!props.loading && !props.error && !props.unavailableNodes.length)) && (
         <Table scrollLabel="Volumes" className="inventory-table">
           <thead><tr>
             {sort.header("name", "Volume")}
             {sort.header("node", "Node")}
             {sort.header("consumers", "Used by")}
           </tr></thead>
-          <tbody>{rows.map((v) => {
-            const host = nodeNames.get(v.node) ?? v.node;
-            const path = volumePath(v.node, v.name);
-            const to = { pathname: path, search: params.toString() };
-            const more = v.services.length - 2;
-            return (
-              <tr key={path}>
-                <th scope="row">
-                  <Link to={to} aria-label={`${v.name} on ${host}`}>{v.name}</Link>
-                  <div className="muted">{v.driver}</div>
-                </th>
-                <td>{host}</td>
-                <td>
-                  {!v.services.length && <span className="muted" title="No Swarm services">—</span>}
-                  {v.services.slice(0, 2).map((name, i) => {
-                    const id = serviceIDs.get(name);
-                    return (
-                      <span key={name}>
-                        {i > 0 && ", "}
-                        {id ? <Link to={`/services/${id}`}>{name}</Link> : name}
-                      </span>
-                    );
-                  })}
-                  {more > 0 && <> <Link to={to} aria-label={`Show ${more} more services using ${v.name} on ${host}`}>+{more}</Link></>}
-                </td>
-              </tr>
-            );
-          })}</tbody>
+          <tbody>
+            {!rows.length && <EmptyTableRow columns={3}>{props.search || props.usage || props.nodeFilter ? "No matching volumes" : "No volumes yet"}</EmptyTableRow>}
+            {rows.map((v) => {
+              const host = nodeNames.get(v.node) ?? v.node;
+              const path = volumePath(v.node, v.name);
+              const to = { pathname: path, search: params.toString() };
+              const more = v.services.length - 2;
+              return (
+                <tr key={path}>
+                  <th scope="row">
+                    <Link to={to} aria-label={`${v.name} on ${host}`}>{v.name}</Link>
+                    <div className="muted">{v.driver}</div>
+                  </th>
+                  <td>{host}</td>
+                  <td>
+                    {!v.services.length && <span className="muted" title="No Swarm services">—</span>}
+                    {v.services.slice(0, 2).map((name, i) => {
+                      const id = serviceIDs.get(name);
+                      return (
+                        <span key={name}>
+                          {i > 0 && ", "}
+                          {id ? <Link to={`/services/${id}`}>{name}</Link> : name}
+                        </span>
+                      );
+                    })}
+                    {more > 0 && <> <Link to={to} aria-label={`Show ${more} more services using ${v.name} on ${host}`}>+{more}</Link></>}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
         </Table>
       )}
 

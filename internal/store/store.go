@@ -301,6 +301,33 @@ func (d *DB) RecentDeploys(limit int, beforeID int64) ([]DeployEvent, error) {
 	return d.deploys(nil, nil, limit, beforeID)
 }
 
+type DeployFilter struct {
+	Search, Status, Source string
+	Hours                  int
+}
+
+func (d *DB) FilteredDeploys(f DeployFilter, limit int, beforeID int64) ([]DeployEvent, error) {
+	var filters []string
+	var args []any
+	if term := strings.TrimSpace(f.Search); term != "" {
+		filters = append(filters, "(instr(lower(service_name), lower(?)) > 0 OR instr(lower(stack_name), lower(?)) > 0 OR instr(lower(triggered_by), lower(?)) > 0)")
+		args = append(args, term, term, term)
+	}
+	if f.Status != "" {
+		filters = append(filters, "status = ?")
+		args = append(args, f.Status)
+	}
+	if f.Source != "" {
+		filters = append(filters, "trigger_source = ?")
+		args = append(args, f.Source)
+	}
+	if f.Hours > 0 {
+		filters = append(filters, "started_at >= datetime('now', ?)")
+		args = append(args, fmt.Sprintf("-%d hours", f.Hours))
+	}
+	return d.deploys(filters, args, limit, beforeID)
+}
+
 type DeploymentTimes struct {
 	Services map[string]*time.Time
 	Stacks   map[string]*time.Time

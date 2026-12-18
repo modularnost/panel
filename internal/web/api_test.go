@@ -350,15 +350,20 @@ func TestAPIDeployCursor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, oldest := db.StartDeploy(store.DeployEvent{ServiceName: "web", StackName: "app", Source: "api"})
+	finish, oldest := db.StartDeploy(store.DeployEvent{ServiceName: "web", StackName: "app", Source: "api", TriggeredBy: "ann"})
+	finish("", "", nil)
 	_, stack := db.StartDeploy(store.DeployEvent{StackName: "app", Source: "api"})
 	_, other := db.StartDeploy(store.DeployEvent{ServiceName: "worker", Source: "api"})
 	_, cursor := db.StartDeploy(store.DeployEvent{ServiceName: "web", StackName: "app", Source: "api"})
 	_, _ = db.StartDeploy(store.DeployEvent{ServiceName: "web", StackName: "app", Source: "api"})
 
-	check := func(t *testing.T, handler http.Handler, path string, want []int64) {
+	check := func(t *testing.T, handler http.Handler, path string, want []int64, filters ...string) {
 		t.Helper()
-		req := httptest.NewRequest(http.MethodGet, path+"?limit=2&before_id="+strconv.FormatInt(cursor, 10), nil)
+		url := path + "?limit=2&before_id=" + strconv.FormatInt(cursor, 10)
+		for _, filter := range filters {
+			url += "&" + filter
+		}
+		req := httptest.NewRequest(http.MethodGet, url, nil)
 		req.Header.Set("Authorization", "Bearer "+token)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
@@ -378,7 +383,18 @@ func TestAPIDeployCursor(t *testing.T) {
 		}
 	}
 	t.Run("all deploys", func(t *testing.T) {
-		check(t, (&Server{DB: db}).Routes(), "/api/v1/deploys", []int64{other, stack})
+		handler := (&Server{DB: db}).Routes()
+		const path = "/api/v1/deploys"
+		check(t, handler, path, []int64{other, stack})
+		check(t, handler, path, []int64{oldest}, "search=ANN", "status=success", "source=api", "hours=24")
+		check(t, handler, path, []int64{stack, oldest}, "search=app")
+		check(t, handler, path, []int64{other}, "search=work")
+		check(t, handler, path, nil, "source=module")
+		check(t, handler, path, nil, "status=failed")
+		if _, err := db.Exec("UPDATE deploy_events SET started_at=datetime('now','-2 days') WHERE id=?", oldest); err != nil {
+			t.Fatal(err)
+		}
+		check(t, handler, path, nil, "hours=1", "search=ann")
 	})
 	t.Run("service deploys", func(t *testing.T) {
 		daemon := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -9,7 +9,7 @@ import { Icon } from "../components/Icon";
 import { ListTools } from "../components/ListTools";
 import { RefreshWarning } from "../components/RefreshWarning";
 import { Select } from "../components/Select";
-import { Table } from "../components/Table";
+import { EmptyTableRow, Table } from "../components/Table";
 import { TextField } from "../components/TextField";
 import "./Users.css";
 
@@ -29,12 +29,11 @@ function rows<T>(query: UseQueryResult<T[]>) {
   return query.isError && !retryableQueryError(query.error) ? undefined : query.data;
 }
 
-function Inventory<T>({ query, label, searchBy, empty, children }: {
+function Inventory<T>({ query, label, searchBy, children }: {
   query: UseQueryResult<T[]>;
   label: string;
   searchBy: (item: T) => string;
-  empty: ReactNode;
-  children: (items: T[]) => ReactNode;
+  children: (items: T[], filtered: boolean) => ReactNode;
 }) {
   const items = rows(query);
   if (!items) {
@@ -47,7 +46,7 @@ function Inventory<T>({ query, label, searchBy, empty, children }: {
   }
   return <>
     <RefreshWarning error={query.error} />
-    {!items.length ? empty : items.length <= 10 ? children(items) : (
+    {items.length <= 10 ? children(items, false) : (
       <SearchList items={items} label={label} searchBy={searchBy}>{children}</SearchList>
     )}
   </>;
@@ -57,7 +56,7 @@ function SearchList<T>({ items, label, searchBy, children }: {
   items: T[];
   label: string;
   searchBy: (item: T) => string;
-  children: (items: T[]) => ReactNode;
+  children: (items: T[], filtered: boolean) => ReactNode;
 }) {
   const [search, setSearch] = useState("");
   const term = search.trim().toLowerCase();
@@ -66,7 +65,7 @@ function SearchList<T>({ items, label, searchBy, children }: {
     <ListTools label={`Search ${label}`} value={search} onChange={setSearch}>
       {search && <Button variant="text" onClick={() => setSearch("")}>Clear filters</Button>}
     </ListTools>
-    {matches.length ? children(matches) : <p role="status">No matching {label}.</p>}
+    {children(matches, Boolean(term))}
   </>;
 }
 
@@ -151,11 +150,12 @@ export function Users() {
           <Icon name="add" size={18} />Create user
         </Button>
       </header>
-      <Inventory query={users} label="users" searchBy={u => u.username} empty={<p>No users.</p>}>
-        {items => (
+      <Inventory query={users} label="users" searchBy={u => u.username}>
+        {(items, filtered) => (
           <Table className="access-list" aria-label="Users">
             <thead><tr><th scope="col">User</th><th scope="col">Role</th><th scope="col">Actions</th></tr></thead>
             <tbody>
+              {!items.length && <EmptyTableRow columns={3}>{filtered ? "No matching users" : "No users yet"}</EmptyTableRow>}
               {items.map(user => (
                 <tr key={user.id}>
                   <th scope="row">{user.username}</th>
@@ -184,18 +184,13 @@ export function Users() {
           <Icon name="add" size={18} />Create token
         </Button>
       </header>
-      <Inventory query={tokens} label="tokens" searchBy={t => `${t.name} ${t.username}`} empty={
-        <section className="access-empty">
-          <Icon name="lock" size={32} />
-          <h3>No API tokens yet</h3>
-          <p>Create a token to let a script call the API on behalf of a user.</p>
-        </section>
-      }>
-        {items => (
+      <Inventory query={tokens} label="API tokens" searchBy={t => `${t.name} ${t.username}`}>
+        {(items, filtered) => (
           <Table className="access-list" aria-label="API tokens">
             <thead><tr>{["Name", "User", "Role", "Expires", "Actions"].map(title =>
               <th key={title} scope="col">{title}</th>)}</tr></thead>
             <tbody>
+              {!items.length && <EmptyTableRow columns={5}>{filtered ? "No matching API tokens" : "No API tokens yet"}</EmptyTableRow>}
               {items.map(token => (
                 <tr key={token.id}>
                   <th scope="row">{token.name}</th>

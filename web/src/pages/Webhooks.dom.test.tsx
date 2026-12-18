@@ -29,7 +29,9 @@ test("search distinguishes targets and delete identifies duplicate webhooks", as
     expect(host.querySelectorAll("tbody tr")).toHaveLength(1);
     expect(host.querySelector("tbody")?.textContent).toContain("Never");
     await search("missing");
-    expect(host.querySelector('[role="status"]')?.textContent).toBe("No matching webhooks.");
+    expect(host.querySelector('[role="status"]')?.textContent).toBe("No matching webhooks");
+    expect(host.querySelectorAll("thead th")).toHaveLength(4);
+    expect(host.querySelector("tbody .empty-table-row td")?.getAttribute("colspan")).toBe("4");
     await act(() => host.querySelector<HTMLButtonElement>('[role="search"] button')!.click());
     expect(host.querySelectorAll("tbody tr")).toHaveLength(3);
   } finally {

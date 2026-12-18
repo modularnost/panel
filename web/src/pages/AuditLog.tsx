@@ -1,3 +1,4 @@
+import { EmptyTableRow } from "../components/Table";
 import { useEffect, useRef, useState } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Navigate } from "react-router";
@@ -24,12 +25,13 @@ export function AuditLog() {
     return () => clearTimeout(timer);
   }, [search]);
 
+  const audit = useEvents(query, status, hours, isAdmin);
   if (!isAdmin) return <Navigate to="/settings" replace />;
   const filtered = Boolean(search || status || hours);
   return (
     <div className="audit-log">
       <h1>Audit log</h1>
-      <ListTools label="Search initiator, action or target" value={search} onChange={setSearch}>
+      {(filtered || query || Boolean(audit.data?.pages[0]?.length)) && <ListTools label="Search initiator, action or target" value={search} onChange={setSearch}>
         <Select variant="compact" aria-label="HTTP status" value={status} onChange={setStatus}>
           <option value="">All statuses</option>
           <option value="2">2xx Success</option>
@@ -49,14 +51,15 @@ export function AuditLog() {
         {filtered && <Button variant="text" onClick={() => {
           setSearch(""); setQuery(""); setStatus(""); setHours("");
         }}>Clear filters</Button>}
-      </ListTools>
-      <Events key={JSON.stringify([query, status, hours])} search={query} status={status} hours={hours} />
+      </ListTools>}
+      <Events key={JSON.stringify([query, status, hours])} audit={audit} filtered={Boolean(query || status || hours)} />
     </div>
   );
 }
 
-function Events({ search, status, hours }: { search: string; status: string; hours: string }) {
-  const audit = useInfiniteQuery({
+function useEvents(search: string, status: string, hours: string, isAdmin: boolean) {
+  return useInfiniteQuery({
+    enabled: isAdmin,
     queryKey: ["audit", search, status, hours],
     initialPageParam: 0,
     queryFn: ({ pageParam, signal }) => call(api.listAuditEvents({
@@ -65,6 +68,9 @@ function Events({ search, status, hours }: { search: string; status: string; hou
     }, { signal })),
     getNextPageParam: last => last.length === PAGE_SIZE ? last.at(-1)?.id : undefined,
   });
+}
+
+function Events({ audit, filtered }: { audit: ReturnType<typeof useEvents>; filtered: boolean }) {
   const firstNew = useRef<HTMLTableRowElement>(null);
   const more = useRef<HTMLDivElement>(null);
   const previous = useRef<number | null>(null);
@@ -96,25 +102,24 @@ function Events({ search, status, hours }: { search: string; status: string; hou
   }
   return <>
     {!audit.isFetchNextPageError && <RefreshWarning error={audit.error} />}
-    {!count ? <p role="status">{search || hours || status ? "No matching events." : "No audit events yet."}</p> : (
-      <table className="audit-events" aria-label="Audit log">
-        <thead><tr>{["Time", "Initiator", "Action", "Target", "Status"].map(label =>
-          <th key={label} scope="col">{label}</th>)}</tr></thead>
-        <tbody>
-          {events.map((event, index) => (
-            <tr key={event.id} tabIndex={-1} ref={index === previous.current ? firstNew : null}>
-              <td><time dateTime={event.at}>{formatTime(event.at)}</time></td>
-              <td>{event.actor}</td>
-              <td>{event.action || "API request"}
-                <div className="mono muted">{event.method} {event.route}</div>
-              </td>
-              <td className="mono"><span className="audit-caption">Target </span>{event.target || "—"}</td>
-              <td><Chip tone={event.status >= 400 ? "bad" : event.status < 300 ? "ok" : ""}>{event.status}</Chip></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    )}
+    <table className="audit-events" aria-label="Audit log">
+      <thead><tr>{["Time", "Initiator", "Action", "Target", "Status"].map(label =>
+        <th key={label} scope="col">{label}</th>)}</tr></thead>
+      <tbody>
+        {!count && <EmptyTableRow columns={5}>{filtered ? "No matching audit events" : "No audit events yet"}</EmptyTableRow>}
+        {events.map((event, index) => (
+          <tr key={event.id} tabIndex={-1} ref={index === previous.current ? firstNew : null}>
+            <td><time dateTime={event.at}>{formatTime(event.at)}</time></td>
+            <td>{event.actor}</td>
+            <td>{event.action || "API request"}
+              <div className="mono muted">{event.method} {event.route}</div>
+            </td>
+            <td className="mono"><span className="audit-caption">Target </span>{event.target || "—"}</td>
+            <td><Chip tone={event.status >= 400 ? "bad" : event.status < 300 ? "ok" : ""}>{event.status}</Chip></td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
     <div className="audit-more" ref={more} tabIndex={-1}>
       {audit.isFetchNextPageError && <p role="alert" className="error">Could not load more events. {audit.error.message}</p>}
       <span role="status">{notice}</span>

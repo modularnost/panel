@@ -10,7 +10,7 @@ import { RefreshWarning } from "../components/RefreshWarning";
 import { StackHint } from "../components/RelativeTime";
 import { ResourceActions } from "../components/ResourceDetail";
 import { Select } from "../components/Select";
-import { Table } from "../components/Table";
+import { EmptyTableRow, Table } from "../components/Table";
 import { formatBytes } from "../format";
 import { NodeDialog, PendingServers, type NodeAction } from "./NodeJoin";
 import "./Nodes.css";
@@ -71,7 +71,6 @@ function NodeList({ nodes }: { nodes: Node[] }) {
         <option value="firewall">Firewall unconfirmed or failed</option>
       </Select>
     </ListTools>}
-    {!rows.length ? <p role="status">{nodes.length ? "No matching nodes." : "No nodes found."}</p> :
       <Table scrollLabel="Cluster nodes" className="nodes-table">
         <thead>
           <tr>
@@ -92,6 +91,7 @@ function NodeList({ nodes }: { nodes: Node[] }) {
           </tr>
         </thead>
         <tbody>
+          {!rows.length && <EmptyTableRow columns={8}>{search || filter ? "No matching nodes" : "No nodes"}</EmptyTableRow>}
           {rows.map(n => (
             <tr key={n.id}>
               <th scope="row">{n.hostname}</th>
@@ -115,7 +115,7 @@ function NodeList({ nodes }: { nodes: Node[] }) {
             </tr>
           ))}
         </tbody>
-      </Table>}
+      </Table>
   </>;
 }
 

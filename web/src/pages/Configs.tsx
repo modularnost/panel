@@ -12,7 +12,7 @@ import { Dialog } from "../components/Dialog";
 import { useDialogs } from "../components/Dialogs";
 import { Select } from "../components/Select";
 import { ResourceInventory, ResourceSource } from "../components/ResourceInventory";
-import { Table } from "../components/Table";
+import { EmptyTableRow, Table } from "../components/Table";
 import { TextField } from "../components/TextField";
 import { configTarget, readConfigData } from "../configData";
 import { attachmentKey, isStandaloneService, resourceJSONBytes, resourceMaxBytes, resourceNamePattern, setResourceReferences } from "../swarmResources";
@@ -300,31 +300,34 @@ function ConfigDetails({ id }: { id: string }) {
         {!selection && busy && <p role="status">Updating config…</p>}
         {config.attachments.some(ref => knownServices.get(ref.service)?.stack) &&
           <p className="muted">For services in a stack, update the config in Compose and redeploy.</p>}
-        {count > 0 ? <Table scrollLabel="Config attachments" className="network-services resource-mounts resource-attachments">
+        <Table scrollLabel="Config attachments" className="network-services resource-mounts resource-attachments">
           <thead><tr>
             <th scope="col">Service</th><th scope="col">Stack</th><th scope="col">Container path</th>
             <th scope="col" aria-label="Actions" />
           </tr></thead>
-          <tbody>{config.attachments.map(ref => {
-            const svc = knownServices.get(ref.service);
-            return <tr key={attachmentKey(ref)}>
-              <th scope="row">{svc ? <Link to={`/services/${svc.id}`}>{ref.service}</Link> : ref.service}</th>
-              <td data-label="Stack">{svc?.stack
-                ? <Link to={`/stacks/${encodeURIComponent(svc.stack)}`}>{svc.stack}</Link> : svc ? "Standalone" : "—"}</td>
-              <td data-label="Container path"><code>{ref.target || "—"}</code></td>
-              <td className="resource-row-action">
-                {isStandaloneService(svc) && configTarget(ref.target) && <ResourceActions
-                  label={`Actions for ${ref.service} at ${ref.target}`} action="Detach" disabled={unavailable}
-                  onAction={async () => {
-                    if (await confirm({
-                      title: `Detach from ${ref.service}?`, action: "Detach", danger: true,
-                      message: `Removes ${ref.target} from the service. Swarm may restart its tasks.`,
-                    })) change.mutate(() => setReferences([ref]));
-                  }} />}
-              </td>
-            </tr>;
-          })}</tbody>
-        </Table> : <p className="muted">No services use this config.</p>}
+          <tbody>
+            {!count && <EmptyTableRow columns={4}>No service attachments</EmptyTableRow>}
+            {config.attachments.map(ref => {
+              const svc = knownServices.get(ref.service);
+              return <tr key={attachmentKey(ref)}>
+                <th scope="row">{svc ? <Link to={`/services/${svc.id}`}>{ref.service}</Link> : ref.service}</th>
+                <td data-label="Stack">{svc?.stack
+                  ? <Link to={`/stacks/${encodeURIComponent(svc.stack)}`}>{svc.stack}</Link> : svc ? "Standalone" : "—"}</td>
+                <td data-label="Container path"><code>{ref.target || "—"}</code></td>
+                <td className="resource-row-action">
+                  {isStandaloneService(svc) && configTarget(ref.target) && <ResourceActions
+                    label={`Actions for ${ref.service} at ${ref.target}`} action="Detach" disabled={unavailable}
+                    onAction={async () => {
+                      if (await confirm({
+                        title: `Detach from ${ref.service}?`, action: "Detach", danger: true,
+                        message: `Removes ${ref.target} from the service. Swarm may restart its tasks.`,
+                      })) change.mutate(() => setReferences([ref]));
+                    }} />}
+                </td>
+              </tr>;
+            })}
+          </tbody>
+        </Table>
 
         {creating && <CreateConfig source={{ name: config.name, text: config.contents.text }}
           onClose={closeDialog} onCreated={(next) => {

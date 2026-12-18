@@ -3,7 +3,7 @@ import { useId, useState, type FormEvent } from "react";
 import { api, call } from "../api/client";
 import { Button } from "../components/Button";
 import { useDialogs } from "../components/Dialogs";
-import { Table } from "../components/Table";
+import { EmptyTableRow, Table } from "../components/Table";
 import { TextField } from "../components/TextField";
 
 export function Registries() {
@@ -42,10 +42,11 @@ export function Registries() {
       {saved.data && !saved.data.configured && (
         <p>Configure the registry encryption key to save pull credentials.</p>
       )}
-      {!!saved.data?.registries.length && (
+      {saved.data && (saved.data.configured || saved.data.registries.length > 0) && (
         <Table>
           <thead><tr><th>Registry</th><th>Username</th><th>Actions</th></tr></thead>
           <tbody>
+            {!saved.data.registries.length && <EmptyTableRow columns={3}>No registries yet</EmptyTableRow>}
             {saved.data.registries.map((entry) => (
               <tr key={entry.host}>
                 <td>{entry.host}</td>
