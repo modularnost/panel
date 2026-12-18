@@ -1,6 +1,9 @@
 package store
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestAuditStore(t *testing.T) {
 	db, err := Open(t.TempDir() + "/audit.db")
@@ -21,7 +24,7 @@ func TestAuditStore(t *testing.T) {
 		}
 	}
 
-	first, err := db.AuditEvents(ctx, 2, 0)
+	first, err := db.AuditEvents(ctx, 2, 0, AuditFilter{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +39,7 @@ func TestAuditStore(t *testing.T) {
 	if got != inserted {
 		t.Errorf("got %+v, want %+v", got, inserted)
 	}
-	second, err := db.AuditEvents(ctx, 2, first[1].ID)
+	second, err := db.AuditEvents(ctx, 2, first[1].ID, AuditFilter{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,10 +53,28 @@ func TestAuditStore(t *testing.T) {
 		ELSE at END`); err != nil {
 		t.Fatal(err)
 	}
+	for _, tc := range []struct {
+		filter AuditFilter
+		before int64
+		want   string
+	}{
+		{AuditFilter{Search: "OLD", Status: 2}, 0, "old"},
+		{AuditFilter{Search: "redeploy stack", Actions: []string{"POST /api/v1/stacks/{name}/redeploy"}}, 0, "admin"},
+		{AuditFilter{Search: "shop", Status: 200}, first[0].ID, "retained"},
+		{AuditFilter{Search: "post /api", Since: time.Now().Add(-time.Hour)}, 0, "admin"},
+		{AuditFilter{Search: "old", Since: time.Now().Add(-time.Hour)}, 0, ""},
+		{AuditFilter{Status: 4}, 0, ""},
+		{AuditFilter{Search: "%"}, 0, ""},
+	} {
+		page, err := db.AuditEvents(ctx, 1, tc.before, tc.filter)
+		if err != nil || (tc.want == "" && len(page) != 0) || (tc.want != "" && (len(page) != 1 || page[0].Actor != tc.want)) {
+			t.Errorf("filter %+v: got %+v, %v", tc, page, err)
+		}
+	}
 	if err := db.PurgeAuditEvents(ctx); err != nil {
 		t.Fatal(err)
 	}
-	remaining, err := db.AuditEvents(ctx, 10, 0)
+	remaining, err := db.AuditEvents(ctx, 10, 0, AuditFilter{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -3,12 +3,14 @@ package store
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 )
 
 const auditRetention = 90 * 24 * time.Hour
 
 type AuditEvent struct {
+	Action    string    `json:"action,omitempty"`
 	ID        int64     `json:"id"`
 	At        time.Time `json:"at"`
 	Actor     string    `json:"actor"`
@@ -29,12 +31,41 @@ func (d *DB) InsertAuditEvent(ctx context.Context, e AuditEvent) error {
 	return nil
 }
 
-func (d *DB) AuditEvents(ctx context.Context, limit int, beforeID int64) ([]AuditEvent, error) {
-	query := `SELECT id, at, actor, actor_kind, method, route, target, status, client_ip FROM audit_events`
+type AuditFilter struct {
+	Actions []string
+	Search  string
+	Status  int
+	Since   time.Time
+}
+
+func (d *DB) AuditEvents(ctx context.Context, limit int, beforeID int64, filter AuditFilter) ([]AuditEvent, error) {
+	query := `SELECT id, at, actor, actor_kind, method, route, target, status, client_ip FROM audit_events WHERE 1=1`
 	var args []any
 	if beforeID > 0 {
-		query += ` WHERE id < ?`
+		query += ` AND id < ?`
 		args = append(args, beforeID)
+	}
+	if !filter.Since.IsZero() {
+		query += ` AND at >= ?`
+		args = append(args, filter.Since.UTC().Format(time.DateTime))
+	}
+	if filter.Status >= 100 {
+		query += ` AND status = ?`
+		args = append(args, filter.Status)
+	} else if filter.Status > 0 {
+		query += ` AND status BETWEEN ? AND ?`
+		args = append(args, filter.Status*100, filter.Status*100+99)
+	}
+	if filter.Search != "" {
+		query += ` AND (instr(lower(actor || ' ' || method || ' ' || route || ' ' || target), lower(?)) > 0`
+		args = append(args, filter.Search)
+		if n := len(filter.Actions); n > 0 {
+			query += ` OR (method || ' ' || route) IN (?` + strings.Repeat(",?", n-1) + ")"
+			for _, action := range filter.Actions {
+				args = append(args, action)
+			}
+		}
+		query += ")"
 	}
 	rows, err := d.QueryContext(ctx, query+` ORDER BY id DESC LIMIT ?`, append(args, limit)...)
 	if err != nil {

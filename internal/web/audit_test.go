@@ -149,6 +149,20 @@ func TestAuditRequests(t *testing.T) {
 		})
 	}
 
+	t.Run("filters before paging", func(t *testing.T) {
+		for _, query := range []string{"search=redeploy+stack&status=4&hours=1", "search=SHOP&status=403", "search=viewer"} {
+			rec := do("GET", "/api/v1/audit?limit=1&"+query, admin, "")
+			var events []struct {
+				Action string `json:"action"`
+				Status int    `json:"status"`
+			}
+			if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &events) != nil || len(events) != 1 ||
+				events[0].Action != "Redeploy stack" || events[0].Status != 403 {
+				t.Errorf("query %s: %d %s", query, rec.Code, rec.Body)
+			}
+		}
+	})
+
 	t.Run("paging", func(t *testing.T) {
 		page := func(query string) event {
 			t.Helper()
