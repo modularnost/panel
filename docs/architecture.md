@@ -6,7 +6,9 @@ answers most "why not just…" questions, and says which answers are settled.
 
 ## Scope and non-goals
 
-The core deploys ready-made images and operates stacks and services in Docker Swarm. The core runs without modules. Optional modules provide separate workflows such as building images or storing metrics history. Modules use the panel's HTTP contract and permissions.
+The core deploys ready-made images and operates stacks and services in Docker Swarm. The core runs without modules. Optional modules provide separate workflows such as building images or storing metrics history. Official and third-party modules use the same HTTP contract and permissions.
+
+The core provides reusable operations and enforces access control. Modules own their policies, integrations and data. Extend the contract only when a concrete use case requires it. Optional features must add no mandatory dependencies or background jobs to the base installation.
 
 The panel supports a new server with its own Traefik and an existing Swarm with its own reverse proxy. See the [installation guide](../README.md#installation).
 
