@@ -4,9 +4,8 @@ import { useInfiniteQuery, useQueryClient, type InfiniteData } from "@tanstack/r
 import type { Deploy } from "../api/generated";
 import { ApiError, api, call, retryableQueryError } from "../api/client";
 import { Button } from "../components/Button";
-import { Chip } from "../components/Chip";
+import { DeployCells, sources, statuses } from "../components/DeployCells";
 import { RefreshWarning } from "../components/RefreshWarning";
-import { formatTime } from "../format";
 import { ListTools } from "../components/ListTools";
 import { Select } from "../components/Select";
 import "./Deploys.css";
@@ -15,9 +14,6 @@ const PAGE_SIZE = 100;
 const SEARCH_LIMIT = 256;
 
 type Filters = NonNullable<Parameters<typeof api.listDeploys>[0]>;
-const sources = { api: "API", module: "Module", rollback: "Rollback", update: "Update", webhook: "Webhook", ui: "UI" };
-const statuses = { success: "Success", pending: "Pending", failed: "Failed" };
-
 export function Deploys() {
   const [search, setSearch] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
@@ -228,19 +224,4 @@ const DeployPage = memo(function DeployPage({ page, start, firstNew, visiblePage
       <td colSpan={5} />
     </tr>}
   </tbody>;
-});
-
-const DeployCells = memo(function DeployCells({ deploy: d }: { deploy: Deploy }) {
-  return <>
-    <td><time dateTime={d.started_at}>{formatTime(d.started_at)}</time></td>
-    <td>{d.service || d.stack || "—"}{d.service && d.stack && <div className="muted">{d.stack}</div>}</td>
-    <td><span className="deploy-caption">Source </span>{sources[d.source as keyof typeof sources] ?? d.source}</td>
-    <td><span className="deploy-caption">Initiator </span>{d.triggered_by || "—"}</td>
-    <td>
-      <Chip tone={d.status === "success" ? "ok" : d.status === "failed" ? "bad" : ""}>
-        {statuses[d.status as keyof typeof statuses] ?? d.status}
-      </Chip>
-      {d.error && <div className="error">{d.error}</div>}
-    </td>
-  </>;
 });

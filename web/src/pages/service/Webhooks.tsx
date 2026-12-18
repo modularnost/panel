@@ -1,16 +1,20 @@
+import { LoadError } from "./LoadError";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { api, call, retryableQueryError } from "../../api/client";
 import { RefreshWarning } from "../../components/RefreshWarning";
 import { WebhookTable } from "../../components/WebhookTable";
 import { useService } from "./Layout";
 import { Select } from "../../components/Select";
 import { Button } from "../../components/Button";
+import { Dialog } from "../../components/Dialog";
 import { CreatedWebhook } from "../../components/CreatedWebhook";
 
 export function ServiceWebhooks() {
   const s = useService();
   const queryClient = useQueryClient();
+  const heading = useRef<HTMLElement>(null);
+  const [open, setOpen] = useState(false);
   const [action, setAction] = useState<"force_update" | "stack_redeploy">("force_update");
 
   const hooks = useQuery({
@@ -31,27 +35,41 @@ export function ServiceWebhooks() {
     onSuccess: () => { void queryClient.invalidateQueries({ queryKey: ["webhooks"] }); },
   });
 
-  if (hooks.isPending) return <p>Loading…</p>;
-  if (hooks.isError && (hooks.data === undefined || !retryableQueryError(hooks.error))) {
-    return <p className="error">{hooks.error.message}</p>;
+  function close() {
+    setOpen(false);
+    create.reset();
+    setAction("force_update");
+    requestAnimationFrame(() => heading.current?.querySelector("button")?.focus());
   }
 
-  return (
-    <>
-      <RefreshWarning error={hooks.error} />
-      <WebhookTable hooks={hooks.data} />
-
-      <div className="toolbar">
-        <Select label="New webhook" value={action} onChange={(v) => setAction(v as typeof action)}>
-            <option value="force_update">Redeploy this service</option>
-            {s.stack && <option value="stack_redeploy">Redeploy its stack ({s.stack})</option>}
-          </Select>
-        <Button onClick={() => create.mutate()} disabled={create.isPending || create.isSuccess}>
-          Create
+  return <>
+    <header className="toolbar network-heading" ref={heading}>
+      <h2>Webhooks</h2>
+      <Button disabled={!hooks.isSuccess} onClick={() => setOpen(true)}>Create webhook</Button>
+    </header>
+    {hooks.isPending ? <p role="status">Loading webhooks…</p> :
+      hooks.isError && (!hooks.data || !retryableQueryError(hooks.error)) ? (
+        <LoadError message={hooks.error.message} busy={hooks.isFetching} retry={() => hooks.refetch()} />
+      ) : <>
+        <RefreshWarning error={hooks.error} />
+        <WebhookTable hooks={hooks.data ?? []} />
+      </>}
+    {create.data ? <CreatedWebhook path={create.data.path} onDone={close} /> : open && (
+      <Dialog headline="Create webhook" dismissible={!create.isPending} onDismiss={close} actions={<>
+        <Button variant="text" disabled={create.isPending} onClick={close}>Cancel</Button>
+        <Button disabled={create.isPending || !hooks.isSuccess} onClick={() => create.mutate()}>
+          {create.isPending ? "Creating…" : "Create"}
         </Button>
-      </div>
-      {create.isError && <p className="error" role="alert">{create.error.message}</p>}
-      {create.data && <CreatedWebhook path={create.data.path} onDone={create.reset} />}
-    </>
-  );
+      </>}>
+        <div className="webhook-fields">
+          <Select label="Redeploy" value={action} disabled={create.isPending}
+            onChange={v => { setAction(v === "stack_redeploy" ? v : "force_update"); create.reset(); }}>
+            <option value="force_update">Service {s.name}</option>
+            {s.stack && <option value="stack_redeploy">Stack {s.stack}</option>}
+          </Select>
+          {create.isError && <p className="error" role="alert">{create.error.message}</p>}
+        </div>
+      </Dialog>
+    )}
+  </>;
 }
