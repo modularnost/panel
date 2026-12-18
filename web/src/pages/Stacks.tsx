@@ -8,7 +8,7 @@ import { Chip } from "../components/Chip";
 import { Icon } from "../components/Icon";
 import { ListTools } from "../components/ListTools";
 import { Button, LinkButton } from "../components/Button";
-import { Table } from "../components/Table";
+import { EmptyTableRow, Table } from "../components/Table";
 import { sortRows, useTableSort } from "../components/TableSort";
 import { RelativeTime, StackHint, useClock } from "../components/RelativeTime";
 import type { Stack } from "../api/generated";
@@ -46,57 +46,53 @@ export function Stacks() {
           <LinkButton to="/stacks/actions/create">Create stack</LinkButton>
         )}
       </header>
-      {stacks.data.length === 0 ? (
-        <p className="muted">No stacks.</p>
-      ) : (
+      {(stacks.data.length > 0 || search) && (
         <ListTools label="Search stacks" value={search} onChange={setSearch}>
           {search && <Button variant="text" onClick={() => setSearch("")}>Clear filters</Button>}
         </ListTools>
       )}
-      {stacks.data.length > 0 && !rows.length && <p role="status">No matching stacks.</p>}
-      {rows.length > 0 && (
-        <Table className="stacks-table" scrollLabel="Stacks and services">
-          <thead>
+      <Table className="stacks-table" scrollLabel="Stacks and services">
+        <thead>
+          <tr>
+            {sort.header("name", "Stack")}
+            <th scope="col">Control</th>
+            {sort.header("replicas", "Replicas")}
+            {sort.header("deploy", "Last deploy")}
+          </tr>
+        </thead>
+        <tbody>
+          {!rows.length && <EmptyTableRow columns={4}>{search ? "No matching stacks" : "No stacks yet"}</EmptyTableRow>}
+          {rows.map((s) => (
+            <Fragment key={s.name}>
             <tr>
-              {sort.header("name", "Stack")}
-              <th scope="col">Control</th>
-              {sort.header("replicas", "Replicas")}
-              {sort.header("deploy", "Last deploy")}
+              <td>
+                <div className="stack-name">
+                  <Button type="button" variant="icon" aria-expanded={expanded === s.name}
+                    aria-label={`Services in ${s.name}`}
+                    onClick={() => setExpanded(expanded === s.name ? "" : s.name)}>
+                    <Icon name="chevron_right" size={18} />
+                  </Button>
+                  <Link to={`/stacks/${encodeURIComponent(s.name)}`}>{s.name}</Link>
+                  <span className="muted" aria-label={`${s.service_count} services`}>({s.service_count})</span>
+                </div>
+              </td>
+              <td>
+                <StackHint label={s.managed ? "Full" : "Partial"}>
+                  {s.managed ? "Admins can edit Compose here." : "Edit Compose outside the panel."}
+                </StackHint>
+              </td>
+              <td>
+                <Chip tone={s.healthy ? "ok" : "bad"}>
+                  {s.running}/{s.desired}
+                </Chip>
+              </td>
+              <td><RelativeTime value={s.last_deploy_at} now={now} /></td>
             </tr>
-          </thead>
-          <tbody>
-            {rows.map((s) => (
-              <Fragment key={s.name}>
-              <tr>
-                <td>
-                  <div className="stack-name">
-                    <Button type="button" variant="icon" aria-expanded={expanded === s.name}
-                      aria-label={`Services in ${s.name}`}
-                      onClick={() => setExpanded(expanded === s.name ? "" : s.name)}>
-                      <Icon name="chevron_right" size={18} />
-                    </Button>
-                    <Link to={`/stacks/${encodeURIComponent(s.name)}`}>{s.name}</Link>
-                    <span className="muted" aria-label={`${s.service_count} services`}>({s.service_count})</span>
-                  </div>
-                </td>
-                <td>
-                  <StackHint label={s.managed ? "Full" : "Partial"}>
-                    {s.managed ? "Admins can edit Compose here." : "Edit Compose outside the panel."}
-                  </StackHint>
-                </td>
-                <td>
-                  <Chip tone={s.healthy ? "ok" : "bad"}>
-                    {s.running}/{s.desired}
-                  </Chip>
-                </td>
-                <td><RelativeTime value={s.last_deploy_at} now={now} /></td>
-              </tr>
-              {expanded === s.name && <ExpandedStack name={s.name} now={now} />}
-              </Fragment>
-            ))}
-          </tbody>
-        </Table>
-      )}
+            {expanded === s.name && <ExpandedStack name={s.name} now={now} />}
+            </Fragment>
+          ))}
+        </tbody>
+      </Table>
     </>
   );
 }
@@ -116,7 +112,7 @@ function ExpandedStack({ name, now }: { name: string; now: number }) {
   return (
     <>
       {stack.error && <tr><td colSpan={4}><RefreshWarning error={stack.error} /></td></tr>}
-      {!services.length && <tr><td colSpan={4}>No services.</td></tr>}
+      {!services.length && <EmptyTableRow columns={4}>No services</EmptyTableRow>}
       {services.map((service, index) => (
         <tr key={service.id} className={index === services.length - 1 ? "stack-child last" : "stack-child"}>
           <td colSpan={2}>

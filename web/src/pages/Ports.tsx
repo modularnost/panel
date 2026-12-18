@@ -10,7 +10,7 @@ import { ListTools } from "../components/ListTools";
 import { RefreshWarning } from "../components/RefreshWarning";
 import { ResourceActions } from "../components/ResourceDetail";
 import { Select } from "../components/Select";
-import { Table } from "../components/Table";
+import { EmptyTableRow, Table } from "../components/Table";
 import { TextField } from "../components/TextField";
 import { filterPorts, portRows, validPort, type PortRow } from "./portRows";
 
@@ -73,52 +73,55 @@ export function Ports() {
     {!available && <p role="alert" className="error">
       Service publications are unavailable. Only firewall rules are shown. {retry}
     </p>}
-    <ListTools label="Search ports, services or notes" value={search} onChange={value => update("q", value)}>
+    {Boolean(inventory.length || search || filter) && <ListTools label="Search ports, services or notes" value={search} onChange={value => update("q", value)}>
       <Select variant="compact" aria-label="Filter ports" value={filter} onChange={value => update("filter", value)}>
         <option value="">All ports</option>
         <option value="allowed">Allowed</option>
         <option value="blocked">Not allowed</option>
         <option value="unused">Without service</option>
       </Select>
-    </ListTools>
+    </ListTools>}
     <div role="status" className={status || !rows.length ? "muted" : "inventory-count"}>
       {status && <p>{status}</p>}
       {rows.length ? !status && `${rows.length} port${rows.length === 1 ? "" : "s"} shown` :
         !available && (filter === "unused" || filter === "blocked") ? "This filter requires service publications." :
-        "No ports match these filters."}
+        null}
     </div>
-    {rows.length > 0 && <Table scrollLabel="Ports and firewall rules" className="inventory-table port-list">
+    {(rows.length > 0 || available || (filter !== "unused" && filter !== "blocked")) && <Table scrollLabel="Ports and firewall rules" className="inventory-table port-list">
       <thead><tr>
         <th scope="col">Port</th><th scope="col">Service</th><th scope="col">Firewall</th>
         <th scope="col">Note</th><th scope="col" aria-label="Actions" />
       </tr></thead>
-      <tbody>{rows.map(row => {
-        const name = row.port + "/" + row.proto;
-        return <tr key={name}>
-          <th scope="row">
-            <code>{name}</code>
-            {row.fixed && <StackHint label={<>
-              <Icon name="lock" size={16} />
-              <span className="inventory-count">Built-in firewall rule</span>
-            </>}>Built-in firewall rule. Cannot be removed.</StackHint>}
-          </th>
-          <td className="port-services" data-label="Service">
-            {!available ? "Unknown" : !row.services.size ? "—" : [...row.services].map(([service, id]) =>
-              <Link key={service} to={`/services/${encodeURIComponent(id)}`}>{service}</Link>)}
-          </td>
-          <td className="port-state">
-            <span className={row.allowed ? "chip port-allowed" : "chip"}>{row.allowed ? "Allowed" : "Not allowed"}</span>
-          </td>
-          <td className="muted port-note" data-label="Note">{row.note}</td>
-          <td className="resource-row-action port-action">
-            {row.fixed ? null :
-              row.allowed ? <ResourceActions label={`Actions for ${name}`} action="Revoke access" disabled={ports.isError}
-                onAction={button => show({ kind: "revoke", row }, button)} /> :
-              <Button variant="text" disabled={ports.isError || !["tcp", "udp"].includes(row.proto)}
-                aria-label={`Allow ${name} on all nodes`} onClick={e => show({ kind: "allow", row }, e.currentTarget)}>Allow</Button>}
-          </td>
-        </tr>;
-      })}</tbody>
+      <tbody>
+        {!rows.length && <EmptyTableRow columns={5}>{search || filter ? "No matching ports" : "No ports yet"}</EmptyTableRow>}
+        {rows.map(row => {
+          const name = row.port + "/" + row.proto;
+          return <tr key={name}>
+            <th scope="row">
+              <code>{name}</code>
+              {row.fixed && <StackHint label={<>
+                <Icon name="lock" size={16} />
+                <span className="inventory-count">Built-in firewall rule</span>
+              </>}>Built-in firewall rule. Cannot be removed.</StackHint>}
+            </th>
+            <td className="port-services" data-label="Service">
+              {!available ? "Unknown" : !row.services.size ? "—" : [...row.services].map(([service, id]) =>
+                <Link key={service} to={`/services/${encodeURIComponent(id)}`}>{service}</Link>)}
+            </td>
+            <td className="port-state">
+              <span className={row.allowed ? "chip port-allowed" : "chip"}>{row.allowed ? "Allowed" : "Not allowed"}</span>
+            </td>
+            <td className="muted port-note" data-label="Note">{row.note}</td>
+            <td className="resource-row-action port-action">
+              {row.fixed ? null :
+                row.allowed ? <ResourceActions label={`Actions for ${name}`} action="Revoke access" disabled={ports.isError}
+                  onAction={button => show({ kind: "revoke", row }, button)} /> :
+                <Button variant="text" disabled={ports.isError || !["tcp", "udp"].includes(row.proto)}
+                  aria-label={`Allow ${name} on all nodes`} onClick={e => show({ kind: "allow", row }, e.currentTarget)}>Allow</Button>}
+            </td>
+          </tr>;
+        })}
+      </tbody>
     </Table>}
     {action && <RuleDialog action={action} rows={inventory} available={available} stale={ports.isError}
       onDismiss={dismiss} onSaved={async message => {

@@ -5,7 +5,7 @@ import { mergeDeploys, nextDeployCursor } from "../deployHistory";
 import { formatTime, shortDigest } from "../format";
 import { Button } from "./Button";
 import { Chip, type Tone } from "./Chip";
-import { Table } from "./Table";
+import { EmptyTableRow, Table } from "./Table";
 
 const STATUS_TONE: Record<string, Tone> = { success: "ok", failed: "bad", pending: "" };
 
@@ -36,7 +36,6 @@ export function DeployTable({ deploys, limit, loadOlder }: {
     older.mutate(beforeID);
   }
 
-  if (rows.length === 0) return <p>No deploys yet.</p>;
 
   const table = (
     <Table>
@@ -51,6 +50,7 @@ export function DeployTable({ deploys, limit, loadOlder }: {
         </tr>
       </thead>
       <tbody>
+        {!rows.length && <EmptyTableRow columns={6}>No deploys yet</EmptyTableRow>}
         {rows.map((d) => (
           <tr key={d.id}>
             <td>{formatTime(d.started_at)}</td>

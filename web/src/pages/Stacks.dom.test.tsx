@@ -63,7 +63,9 @@ test("search filters stack names, reports no matches and clears the query", asyn
     expect(host.querySelectorAll("tbody tr")).toHaveLength(1);
     expect(host.querySelector("tbody a")?.textContent).toBe("shop");
     await search("missing");
-    expect(host.querySelector('[role="status"]')?.textContent).toBe("No matching stacks.");
+    expect(host.querySelector('[role="status"]')?.textContent).toBe("No matching stacks");
+    expect(host.querySelectorAll("thead th")).toHaveLength(4);
+    expect(host.querySelector("tbody .empty-table-row td")?.getAttribute("colspan")).toBe("4");
     await act(() => host.querySelector<HTMLButtonElement>('[role="search"] button')!.click());
     expect(input.value).toBe("");
     expect(host.querySelectorAll("tbody tr")).toHaveLength(2);

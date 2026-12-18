@@ -12,7 +12,7 @@ import { Dialog } from "../components/Dialog";
 import { useDialogs } from "../components/Dialogs";
 import { Select } from "../components/Select";
 import { ResourceInventory, ResourceSource } from "../components/ResourceInventory";
-import { Table } from "../components/Table";
+import { EmptyTableRow, Table } from "../components/Table";
 import { TextField } from "../components/TextField";
 import { attachmentKey, isStandaloneService, resourceJSONBytes, resourceMaxBytes, resourceNamePattern, setResourceReferences } from "../swarmResources";
 
@@ -289,36 +289,38 @@ function SecretDetail({ secret, secrets, stale }: { secret: Secret; secrets: Sec
     </p>}
     {pending && !attaching && !rotation && <p role="status">Updating secret…</p>}
     {status && <p className={status.error ? "error" : undefined} role={status.error ? "alert" : "status"}>{status.text}</p>}
-    {!count && standalone.length > 0 && <p className="muted">No services use this secret.</p>}
     {services.isSuccess && !standalone.length && <p className="muted" id="secret-eligibility">
       No standalone services available. To use this secret in a stack, update Compose and redeploy.
     </p>}
-    {count > 0 && <Table scrollLabel="Secret attachments" className="network-services resource-mounts resource-attachments">
+    <Table scrollLabel="Secret attachments" className="network-services resource-mounts resource-attachments">
       <thead><tr>
         <th scope="col">Service</th><th scope="col">Stack</th><th scope="col">Container path</th>
         <th scope="col" aria-label="Actions" />
       </tr></thead>
-      <tbody>{secret.attachments.map(ref => {
-        const svc = servicesByName.get(ref.service);
-        const path = containerPath(ref.target);
-        return <tr key={attachmentKey(ref)}>
-          <th scope="row">{svc ? <Link to={`/services/${svc.id}`}>{ref.service}</Link> : ref.service}</th>
-          <td data-label="Stack">{svc?.stack
-            ? <Link to={`/stacks/${encodeURIComponent(svc.stack)}`}>{svc.stack}</Link> : "—"}</td>
-          <td data-label="Container path"><code>{path}</code></td>
-          <td className="resource-row-action">
-            {svc && !svc.stack && secretTarget(ref.target) && <ResourceActions
-              label={`Actions for ${ref.service} at ${path}`} action="Detach" disabled={unavailable}
-              onAction={async () => {
-                if (await confirm({
-                  title: `Detach from ${ref.service}?`, action: "Detach", danger: true,
-                  message: `Removes ${path} from the service. Swarm may restart its tasks.`,
-                })) void change(() => setReferences([ref]));
-              }} />}
-          </td>
-        </tr>;
-      })}</tbody>
-    </Table>}
+      <tbody>
+        {!count && <EmptyTableRow columns={4}>No service attachments</EmptyTableRow>}
+        {secret.attachments.map(ref => {
+          const svc = servicesByName.get(ref.service);
+          const path = containerPath(ref.target);
+          return <tr key={attachmentKey(ref)}>
+            <th scope="row">{svc ? <Link to={`/services/${svc.id}`}>{ref.service}</Link> : ref.service}</th>
+            <td data-label="Stack">{svc?.stack
+              ? <Link to={`/stacks/${encodeURIComponent(svc.stack)}`}>{svc.stack}</Link> : "—"}</td>
+            <td data-label="Container path"><code>{path}</code></td>
+            <td className="resource-row-action">
+              {svc && !svc.stack && secretTarget(ref.target) && <ResourceActions
+                label={`Actions for ${ref.service} at ${path}`} action="Detach" disabled={unavailable}
+                onAction={async () => {
+                  if (await confirm({
+                    title: `Detach from ${ref.service}?`, action: "Detach", danger: true,
+                    message: `Removes ${path} from the service. Swarm may restart its tasks.`,
+                  })) void change(() => setReferences([ref]));
+                }} />}
+            </td>
+          </tr>;
+        })}
+      </tbody>
+    </Table>
     {standalone.length > 0 && secret.attachments.some(ref => servicesByName.get(ref.service)?.stack) &&
       <p className="muted">For stack services, edit the secret reference in Compose and redeploy.</p>}
     {secret.attachments.some(ref => isStandaloneService(servicesByName.get(ref.service)) && !secretTarget(ref.target)) &&

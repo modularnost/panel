@@ -31,11 +31,11 @@
   border-bottom: 0;
 }
 
-.resources-table tbody tr:hover {
+.resources-table tbody tr:not(.empty-table-row):hover {
   background-color: color-mix(in srgb, var(--md-sys-color-on-surface) 4%, var(--md-sys-color-surface));
 }
 
-.resources-table tbody tr:hover > th:first-child {
+.resources-table tbody tr:not(.empty-table-row):hover > th:first-child {
   background-color: inherit;
 }
 

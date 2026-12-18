@@ -5,7 +5,7 @@ import type { Webhook } from "../api/generated";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
 import { RelativeTime, useClock } from "./RelativeTime";
-import { Table } from "./Table";
+import { EmptyTableRow, Table } from "./Table";
 import "./WebhookTable.css";
 
 function target(h: Webhook) {
@@ -16,7 +16,7 @@ function describe(h: Webhook) {
   return `webhook #${h.id} for ${h.action === "force_update" ? "service" : "stack"} ${target(h)}`;
 }
 
-export function WebhookTable({ hooks }: { hooks: Webhook[] }) {
+export function WebhookTable({ hooks, filtered = false }: { hooks: Webhook[]; filtered?: boolean }) {
   const client = useQueryClient();
   const now = useClock();
   const [selected, setSelected] = useState<Webhook | null>(null);
@@ -42,7 +42,6 @@ export function WebhookTable({ hooks }: { hooks: Webhook[] }) {
     });
   }
 
-  if (!hooks.length) return <p className="muted">No webhooks.</p>;
   return (
     <>
       <Table className="webhook-table" aria-label="Webhooks">
@@ -50,6 +49,7 @@ export function WebhookTable({ hooks }: { hooks: Webhook[] }) {
           <tr>{["Target", "Type", "Last used", "Actions"].map((title) => <th key={title} scope="col">{title}</th>)}</tr>
         </thead>
         <tbody>
+          {!hooks.length && <EmptyTableRow columns={4}>{filtered ? "No matching webhooks" : "No webhooks yet"}</EmptyTableRow>}
           {hooks.map((h) => (
             <tr key={h.id}>
               <th scope="row">{target(h)} <span className="muted">#{h.id}</span></th>

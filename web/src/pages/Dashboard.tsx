@@ -1,3 +1,4 @@
+import { EmptyState } from "../components/EmptyState";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { api, call, retryableQueryError } from "../api/client";
@@ -42,7 +43,7 @@ function Workloads({ services }: { services: Service[] }) {
   }
   const ordered = [...groups].sort(([nameA, a], [nameB, b]) =>
     Number(needsAttention(b[0])) - Number(needsAttention(a[0])) || nameA.localeCompare(nameB));
-  if (!ordered.length) return <p>No services yet.</p>;
+  if (!ordered.length) return <EmptyState label="services" />;
   return (
     <ul className="dashboard-list dashboard-workloads">
       {ordered.map(([stack, group]) => (
@@ -194,7 +195,7 @@ export function Dashboard() {
         <RefreshWarning error={nodeRows ? nodes.error : null} />
         {nodes.isPending && <p role="status">Loading nodes…</p>}
         {!nodeRows && nodes.isError && <p className="error" role="alert">{nodes.error.message}</p>}
-        {nodeRows?.length === 0 && <p>No nodes available.</p>}
+        {nodeRows?.length === 0 && <EmptyState label="nodes" />}
         {orderedNodes.length > 0 && (
           <ul className="dashboard-nodes">
             {orderedNodes.map(({ node }) => <NodeMetrics key={node.id} node={node} showDisk={showDisk} linkToNodes={isAdmin} />)}
@@ -220,7 +221,7 @@ export function Dashboard() {
           <RefreshWarning error={deployRows ? deploys.error : null} />
           {deploys.isPending && <p role="status">Loading deploys…</p>}
           {!deployRows && deploys.isError && <p className="error" role="alert">{deploys.error.message}</p>}
-          {deployRows?.length === 0 && <p>No deploys yet.</p>}
+          {deployRows?.length === 0 && <EmptyState label="deploys" />}
           {!!deployRows?.length && <ul className="dashboard-list">
             {deployRows.map((d) => <li key={d.id}>
               <div><DeployTarget deploy={d} services={serviceRows ?? []} /><div className="muted"><ActivityTime value={d.started_at} /></div></div>

@@ -12,7 +12,7 @@ import { Chip } from "../components/Chip";
 import { useDialogs } from "../components/Dialogs";
 import { Select } from "../components/Select";
 import { Switch } from "../components/Switch";
-import { Table } from "../components/Table";
+import { EmptyTableRow, Table } from "../components/Table";
 import { useTableSort } from "../components/TableSort";
 import { TextField } from "../components/TextField";
 
@@ -73,7 +73,7 @@ export function Networks() {
         <h1>Networks</h1>
         {admin && <LinkButton to="/networks/new">Create network</LinkButton>}
       </header>
-      <ListTools label="Search networks" value={search} onChange={(v) => filter("q", v)}>
+      {Boolean(inventory.length || search || driver || node || system) && <ListTools label="Search networks" value={search} onChange={(v) => filter("q", v)}>
         <Select variant="compact" aria-label="Driver" value={driver} onChange={(v) => filter("driver", v)}>
           <option value="">All drivers</option>
           {[...drivers].sort().map((d) => <option key={d}>{d}</option>)}
@@ -89,12 +89,12 @@ export function Networks() {
         {(search || driver || node) && <Button variant="text" onClick={() => setParams(system ? { system: "1" } : {}, { replace: true })}>
           Clear filters
         </Button>}
-      </ListTools>
+      </ListTools>}
       {loading && <p>Loading…</p>}
       {nodes.isError && <p className="error" role="alert">Could not load the node network inventory. {nodes.error.message}</p>}
       {nodes.data?.some((n) => !n.available) && <p role="status">Local networks unavailable on {nodes.data.filter((n) => !n.available).map((n) => n.name).join(", ")}.</p>}
       {networks.isError && <p className="error" role="alert">{networks.error.message}</p>}
-      {rows.length ? (
+      {(rows.length > 0 || !loading) && (
         <Table className="inventory-table network-list" scrollLabel="Networks">
           <thead><tr>
             {sort.header("name", "Network")}
@@ -102,32 +102,35 @@ export function Networks() {
             {sort.header("subnets", "Subnets")}
             {sort.header("services", "Services")}
           </tr></thead>
-          <tbody>{rows.map((n) => {
-            const path = networkPath(n.id, n.nodeID);
-            const kind = networkKind(n);
-            const subnets = n.subnets.map((s) => <div key={s.subnet}>{s.subnet}</div>);
-            return (
-              <tr key={path}>
-                <th scope="row">
-                  <Link to={{ pathname: path, search: params.toString() }} aria-label={`${n.name} on ${n.location}`}>{n.name}</Link>
-                  <div className="network-driver muted">
-                    {n.driver}{kind && <Chip>{kind}</Chip>}
-                    {n.stack && <span>Stack {stackLink(n.stack)}</span>}
-                  </div>
-                  <div className="compact-subnets mono">{subnets}</div>
-                </th>
-                <td>{n.nodeID ? <>Local<div className="muted">{n.location}</div></> : "Swarm"}</td>
-                <td className="mono">{subnets.length ? subnets : "—"}</td>
-                <td>{n.nodeID ? <span className="muted" title="Service counts are only available for Swarm networks">—</span> : n.services.length}</td>
-              </tr>
-            );
-          })}</tbody>
+          <tbody>
+            {!rows.length && <EmptyTableRow columns={4}>
+              {hidden ? "Only system networks match. Turn on Show system networks to see them."
+                : partial ? "No matches in the available network data."
+                : search || driver || node ? "No matching networks" : "No networks yet"}
+            </EmptyTableRow>}
+            {rows.map((n) => {
+              const path = networkPath(n.id, n.nodeID);
+              const kind = networkKind(n);
+              const subnets = n.subnets.map((s) => <div key={s.subnet}>{s.subnet}</div>);
+              return (
+                <tr key={path}>
+                  <th scope="row">
+                    <Link to={{ pathname: path, search: params.toString() }} aria-label={`${n.name} on ${n.location}`}>{n.name}</Link>
+                    <div className="network-driver muted">
+                      {n.driver}{kind && <Chip>{kind}</Chip>}
+                      {n.stack && <span>Stack {stackLink(n.stack)}</span>}
+                    </div>
+                    <div className="compact-subnets mono">{subnets}</div>
+                  </th>
+                  <td>{n.nodeID ? <>Local<div className="muted">{n.location}</div></> : "Swarm"}</td>
+                  <td className="mono">{subnets.length ? subnets : "—"}</td>
+                  <td>{n.nodeID ? <span className="muted" title="Service counts are only available for Swarm networks">—</span> : n.services.length}</td>
+                </tr>
+              );
+            })}
+          </tbody>
         </Table>
-      ) : !loading && <p role="status" className="muted">
-        {hidden ? "Only system networks match. Turn on Show system networks to see them."
-          : partial ? "No matches in the available network data."
-          : inventory.length ? "No networks match these filters." : "No networks."}
-      </p>}
+      )}
     </>
   );
 }
@@ -228,24 +231,23 @@ export function NetworkDetail() {
           </section>
         </div>
         <h2>Services <span className="muted">({n.services.length})</span></h2>
-        {n.services.length > 0 ? (
-          <Table className="network-services" scrollLabel="Services">
-            <thead><tr><th scope="col">Service</th><th scope="col">Stack</th></tr></thead>
-            <tbody>
-              {n.services.map((service) => (
-                <tr key={service.id}>
-                  <th scope="row"><Link to={`/services/${service.id}/networks`}>{service.name}</Link></th>
-                  <td>{service.stack ? stackLink(service.stack) : "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-        ) : <p className="muted">No service attachments.</p>}
+        <Table className="network-services" scrollLabel="Services">
+          <thead><tr><th scope="col">Service</th><th scope="col">Stack</th></tr></thead>
+          <tbody>
+            {!n.services.length && <EmptyTableRow columns={2}>No service attachments</EmptyTableRow>}
+            {n.services.map((service) => (
+              <tr key={service.id}>
+                <th scope="row"><Link to={`/services/${service.id}/networks`}>{service.name}</Link></th>
+                <td>{service.stack ? stackLink(service.stack) : "—"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
         <h2>Endpoints <span className="muted">({endpoints.length})</span></h2>
         {n.endpoints_partial && <p role="status">Incomplete endpoint list. {n.missing_endpoint_nodes?.length
           ? `Unavailable nodes: ${n.missing_endpoint_nodes.join(", ")}.`
           : "Could not check all nodes."} <Button variant="text" disabled={detail.isFetching} onClick={() => detail.refetch()}>Retry</Button></p>}
-        {endpoints.length ? (
+        {(endpoints.length > 0 || !n.endpoints_partial) && (
           <Table className="network-endpoints" scrollLabel="Endpoints">
             <thead><tr>
               <th scope="col">Endpoint</th>
@@ -253,6 +255,7 @@ export function NetworkDetail() {
               {columns.map(([key, label]) => <th key={key} className={key} scope="col">{label}</th>)}
             </tr></thead>
             <tbody>
+              {!endpoints.length && <EmptyTableRow columns={columns.length + (node ? 1 : 2)}>No endpoints</EmptyTableRow>}
               {endpoints.map((endpoint) => (
                 <tr key={`${endpoint.node_id}:${endpoint.id}`}>
                   <th scope="row">{endpoint.name || endpoint.id}</th>
@@ -264,7 +267,7 @@ export function NetworkDetail() {
               ))}
             </tbody>
           </Table>
-        ) : !n.endpoints_partial && <p className="muted">No endpoints.</p>}
+        )}
         {admin && !n.protected && !n.stack && <>
           {inUse && <p>Disconnect the attached workloads before removing this network.</p>}
           {n.endpoints_partial && !inUse && <p>Removal requires a complete endpoint list.</p>}

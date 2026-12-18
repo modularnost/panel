@@ -1,3 +1,4 @@
+import { EmptyState } from "../components/EmptyState";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { BuilderSetup } from "./BuilderSetup";
@@ -61,7 +62,7 @@ export function ModuleCatalog() {
       {catalog?.state === "unavailable" && <Banner>Catalog unavailable. Try refreshing it.</Banner>}
       {catalog?.state === "stale" && <Banner>Showing the last available catalog. Refresh it before installing modules.</Banner>}
       {catalog?.state === "ready" && catalog.modules.length === 0 && (
-        <div className="module-card module-empty"><h2>No modules in the catalog</h2></div>
+        <EmptyState label="modules in the catalog" />
       )}
       <div className="module-grid">
         {catalog?.modules.map((module) => {

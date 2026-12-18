@@ -1,3 +1,4 @@
+import { EmptyState } from "../../components/EmptyState";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
@@ -7,7 +8,7 @@ import { Button } from "../../components/Button";
 import { Chip } from "../../components/Chip";
 import { Dialog } from "../../components/Dialog";
 import { Select } from "../../components/Select";
-import { Table } from "../../components/Table";
+import { EmptyTableRow, Table } from "../../components/Table";
 import { networksKey, useNetworks } from "../Networks";
 import { invalidateStackQueries } from "../../stacks";
 import { useService } from "./Layout";
@@ -68,34 +69,33 @@ export function ServiceNetworks() {
       {state?.source === "external" && <p>Update the service’s <code>networks</code> in the source Compose file and redeploy <Link to={`/stacks/${encodeURIComponent(state.stack ?? "")}`}>{state.stack}</Link>. For a shared network, declare it with <code>external: true</code>.</p>}
       {state?.source === "system" && <p>The panel installer manages these connections.</p>}
       {state && networks.data && <>
-        {state.attachments.length + (draft?.add.length ?? 0) > 0 ? (
-          <Table scrollLabel="Service networks">
-            <thead><tr><th scope="col">Network</th><th scope="col">Aliases</th>{canEdit && <th scope="col" className="service-network-actions">Actions</th>}</tr></thead>
-            <tbody>
-              {state.attachments.map((a) => {
-                const n = net(a.id);
-                const removing = draft?.remove.includes(a.id);
-                return <tr key={a.id}>
-                  <th scope="row">
-                    {n ? <Link to={`/networks/${n.id}`}>{n.name}</Link> : <span className="mono">{a.id}</span>}
-                    {removing && <> <Chip>Pending disconnection</Chip></>}
-                  </th>
-                  <td>{a.automatic ? "Automatic" : a.aliases.join(", ") || "—"}</td>
-                  {canEdit && <td className="service-network-actions">{n && !n.protected && !a.automatic && (
-                    <Button variant="text" disabled={change.isPending} onClick={() => toggle(a.id, "remove")}>
-                      {removing ? "Undo" : "Disconnect…"}
-                    </Button>
-                  )}</td>}
-                </tr>;
-              })}
-              {draft?.add.map((networkID) => <tr key={networkID}>
-                <th scope="row">{nameOf(networkID)} <Chip>Pending connection</Chip></th>
-                <td>—</td>
-                <td className="service-network-actions"><Button variant="text" disabled={change.isPending} onClick={() => toggle(networkID, "add")}>Undo</Button></td>
-              </tr>)}
-            </tbody>
-          </Table>
-        ) : <p>No explicit network connections.</p>}
+        <Table scrollLabel="Service networks">
+          <thead><tr><th scope="col">Network</th><th scope="col">Aliases</th>{canEdit && <th scope="col" className="service-network-actions">Actions</th>}</tr></thead>
+          <tbody>
+            {!state.attachments.length && !draft?.add.length && <EmptyTableRow columns={canEdit ? 3 : 2}>No explicit network connections</EmptyTableRow>}
+            {state.attachments.map((a) => {
+              const n = net(a.id);
+              const removing = draft?.remove.includes(a.id);
+              return <tr key={a.id}>
+                <th scope="row">
+                  {n ? <Link to={`/networks/${n.id}`}>{n.name}</Link> : <span className="mono">{a.id}</span>}
+                  {removing && <> <Chip>Pending disconnection</Chip></>}
+                </th>
+                <td>{a.automatic ? "Automatic" : a.aliases.join(", ") || "—"}</td>
+                {canEdit && <td className="service-network-actions">{n && !n.protected && !a.automatic && (
+                  <Button variant="text" disabled={change.isPending} onClick={() => toggle(a.id, "remove")}>
+                    {removing ? "Undo" : "Disconnect…"}
+                  </Button>
+                )}</td>}
+              </tr>;
+            })}
+            {draft?.add.map((networkID) => <tr key={networkID}>
+              <th scope="row">{nameOf(networkID)} <Chip>Pending connection</Chip></th>
+              <td>—</td>
+              <td className="service-network-actions"><Button variant="text" disabled={change.isPending} onClick={() => toggle(networkID, "add")}>Undo</Button></td>
+            </tr>)}
+          </tbody>
+        </Table>
         {canEdit && (choices.length > 0 ? <div className="toolbar">
           <Select label="Network to connect" value={selected} onChange={setSelected} disabled={change.isPending}>
             <option value="">Select a network</option>
@@ -105,7 +105,7 @@ export function ServiceNetworks() {
             onClick={() => { toggle(selected, "add"); setSelected(""); }}>
             Add to changes
           </Button>
-        </div> : <p className="muted">No other networks available.</p>)}
+        </div> : <EmptyState label="other networks" />)}
         {canEdit && draft && <div className="banner toolbar service-network-changes">
           <span role="status">{pending === 1 ? "1 pending change" : `${pending} pending changes`}</span>
           <Button variant="text" disabled={change.isPending}

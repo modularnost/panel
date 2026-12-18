@@ -10,7 +10,7 @@ test("polling keeps rows pushed off the first page after loading history", async
   const client = new QueryClient();
   const host = document.createElement("div");
   const root = createRoot(host);
-  const row = (id: number) => ({ id, service: `job-${id}`, source: "api", status: "success", started_at: "2026-01-01T00:00:00Z" });
+  const row = (id: number) => ({ id, service: `job-${id}`, source: "api", old_digest: "sha256:0123456789abcdef", new_digest: "sha256:fedcba9876543210", status: "success", started_at: "2026-01-01T00:00:00Z" });
   const render = (ids: number[]) => act(async () => {
     root.render(<QueryClientProvider client={client}>
       <DeployTable deploys={ids.map(row)} limit={2} loadOlder={async () => [row(1)]} />
@@ -18,6 +18,8 @@ test("polling keeps rows pushed off the first page after loading history", async
   });
   try {
     await render([3, 2]);
+    expect(host.querySelector("thead th:last-child")?.textContent).toBe("Image");
+    expect(host.querySelector("tbody td:last-child")?.textContent).toBe("0123456789ab → fedcba987654");
     await act(async () => { host.querySelector("button")!.click(); });
     await vi.waitFor(async () => {
       await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });

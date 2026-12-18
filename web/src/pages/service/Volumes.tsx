@@ -8,7 +8,7 @@ import { Button } from "../../components/Button";
 import { Dialog } from "../../components/Dialog";
 import { Select } from "../../components/Select";
 import { Switch } from "../../components/Switch";
-import { Table } from "../../components/Table";
+import { EmptyTableRow, Table } from "../../components/Table";
 import { TextField } from "../../components/TextField";
 import { volumePath } from "../Volumes";
 import { useService } from "./Layout";
@@ -57,7 +57,7 @@ export function ServiceVolumesView(props: ServiceVolumesViewProps) {
       {props.loading && <p>Loading…</p>}
       {props.error && <p className="error" role="alert">{props.error}</p>}
       {props.attached && <p role="status">Attached {props.attached}.</p>}
-      {!props.loading && (props.volumes.length > 0 ? (
+      {!props.loading && (
         <Table scrollLabel="Service volumes">
           <thead>
             <tr>
@@ -68,6 +68,7 @@ export function ServiceVolumesView(props: ServiceVolumesViewProps) {
             </tr>
           </thead>
           <tbody>
+            {!props.volumes.length && <EmptyTableRow columns={4}>No mounted volumes</EmptyTableRow>}
             {props.volumes.map((v) => (
               <tr key={`${v.name}:${v.target}`}>
                 <th scope="row">
@@ -80,9 +81,7 @@ export function ServiceVolumesView(props: ServiceVolumesViewProps) {
             ))}
           </tbody>
         </Table>
-      ) : (
-        <p className="muted">No mounted volumes.</p>
-      ))}
+      )}
 
       {props.canAttach && props.attachOpen && (
         <Dialog

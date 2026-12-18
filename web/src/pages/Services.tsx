@@ -7,7 +7,7 @@ import { RefreshWarning } from "../components/RefreshWarning";
 import { useMe } from "../auth";
 import { modulePath, slot, useModules } from "../modules";
 import { Chip } from "../components/Chip";
-import { Table } from "../components/Table";
+import { EmptyTableRow, Table } from "../components/Table";
 import { useTableSort } from "../components/TableSort";
 import { RelativeTime, useClock } from "../components/RelativeTime";
 import { Select } from "../components/Select";
@@ -62,7 +62,7 @@ export function Services() {
           </div>
         )}
       </header>
-      {services.data.length === 0 ? <p className="muted">No services.</p> : (
+      {(services.data.length > 0 || search || stack || health) && (
         <ListTools label="Search services" value={search} onChange={setSearch}>
           <Select variant="compact" aria-label="Stack" value={stack} onChange={setStack}>
             <option value="">All stacks</option>
@@ -81,37 +81,35 @@ export function Services() {
           )}
         </ListTools>
       )}
-      {services.data.length > 0 && !rows.length && <p role="status">No matching services.</p>}
-      {rows.length > 0 && (
-        <Table className="services-table" scrollLabel="Services">
-          <thead>
-            <tr>
-              {sort.header("name", "Service")}
-              {sort.header("replicas", "Replicas")}
-              {sort.header("stack", "Stack")}
-              {sort.header("updated", "Updated")}
+      <Table className="services-table" scrollLabel="Services">
+        <thead>
+          <tr>
+            {sort.header("name", "Service")}
+            {sort.header("replicas", "Replicas")}
+            {sort.header("stack", "Stack")}
+            {sort.header("updated", "Updated")}
+          </tr>
+        </thead>
+        <tbody>
+          {!rows.length && <EmptyTableRow columns={4}>{search || stack || health ? "No matching services" : "No services yet"}</EmptyTableRow>}
+          {rows.map((s) => (
+            <tr key={s.id}>
+              <td>
+                <Link to={`/services/${s.id}`}>{s.name}</Link>
+                <div className="mono muted">{s.image}</div>
+              </td>
+              <td>
+                <Chip tone={s.healthy ? "ok" : "bad"}>
+                  {s.running}/{s.desired}
+                </Chip>
+                <div className="muted">{s.mode}</div>
+              </td>
+              <td>{s.stack ? <Link to={`/stacks/${encodeURIComponent(s.stack)}`}>{s.stack}</Link> : "—"}</td>
+              <td><RelativeTime value={s.swarm_updated_at} now={now} /></td>
             </tr>
-          </thead>
-          <tbody>
-            {rows.map((s) => (
-              <tr key={s.id}>
-                <td>
-                  <Link to={`/services/${s.id}`}>{s.name}</Link>
-                  <div className="mono muted">{s.image}</div>
-                </td>
-                <td>
-                  <Chip tone={s.healthy ? "ok" : "bad"}>
-                    {s.running}/{s.desired}
-                  </Chip>
-                  <div className="muted">{s.mode}</div>
-                </td>
-                <td>{s.stack ? <Link to={`/stacks/${encodeURIComponent(s.stack)}`}>{s.stack}</Link> : "—"}</td>
-                <td><RelativeTime value={s.swarm_updated_at} now={now} /></td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
-      )}
+          ))}
+        </tbody>
+      </Table>
     </>
   );
 }

@@ -1,13 +1,15 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import "./ListTools.css";
 
 type Control = {
+  inputRef?: Ref<HTMLInputElement>;
+  errorId?: string;
   label: string;
   value: string;
   onChange: (value: string) => void;
 };
 
-export function ListTools({ label, value, onChange, children }: Control & { children?: ReactNode }) {
+export function ListTools({ label, value, onChange, inputRef, errorId, children }: Control & { children?: ReactNode }) {
   return (
     <div className="list-tools" role="search" aria-label={label}>
       <label className="list-search">
@@ -16,7 +18,8 @@ export function ListTools({ label, value, onChange, children }: Control & { chil
           <circle cx="10" cy="10" r="7" />
           <path d="m15 15 6 6" />
         </svg>
-        <input type="search" aria-label={label} placeholder={label} value={value}
+        <input ref={inputRef} aria-invalid={errorId ? true : undefined} aria-describedby={errorId}
+          type="search" aria-label={label} placeholder={label} value={value}
           onChange={(event) => onChange(event.target.value)} />
       </label>
       {children}

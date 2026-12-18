@@ -7,7 +7,7 @@ import { useService } from "./Layout";
 import { Banner } from "../../components/Banner";
 import { Button } from "../../components/Button";
 import { useDialogs } from "../../components/Dialogs";
-import { Table } from "../../components/Table";
+import { EmptyTableRow, Table } from "../../components/Table";
 import { ActivityTime } from "../../components/ActivityTime";
 
 export function Overview() {
@@ -101,8 +101,7 @@ export function Overview() {
       {stats.data?.some((row) => row.partial) && (
         <Banner tone="warning">Some nodes did not report; numbers cover only part of the cluster.</Banner>
       )}
-      {stats.data && stats.data.length === 0 && <p className="muted">No running replicas.</p>}
-      {stats.data && stats.data.length > 0 && (
+      {stats.data && (
         <Table>
           <thead>
             <tr>
@@ -114,6 +113,7 @@ export function Overview() {
             </tr>
           </thead>
           <tbody>
+            {!stats.data.length && <EmptyTableRow columns={5}>No running replicas</EmptyTableRow>}
             {stats.data.map((r, i) => (
               <tr key={`${r.node}/${r.slot}/${i}`}>
                 <td>{r.node}</td>

@@ -8,3 +8,11 @@ export function Table({ scrollLabel, ...props }: TableHTMLAttributes<HTMLTableEl
     </div>
   );
 }
+
+export function EmptyTableRow({ columns, children }: { columns: number; children: string }) {
+  return (
+    <tr className="empty-table-row">
+      <td colSpan={columns}><span role="status">{children}</span></td>
+    </tr>
+  );
+}

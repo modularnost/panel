@@ -5,7 +5,7 @@ import { api, call } from "../api/client";
 import { ActivityTime } from "./ActivityTime";
 import { ListTools } from "./ListTools";
 import { Select } from "./Select";
-import { Table } from "./Table";
+import { EmptyTableRow, Table } from "./Table";
 import { useTableSort } from "./TableSort";
 
 type Resource = {
@@ -59,42 +59,44 @@ export function ResourceInventory({ kind, resources, loading, failed }: {
   const rows = sort.rows(filterResources(inventory, search, usage));
 
   return <>
-    <ListTools label={`Search ${noun}s or services`} value={search} onChange={value => update("q", value)}>
+    {Boolean(inventory.length || search || usage) && <ListTools label={`Search ${noun}s or services`} value={search} onChange={value => update("q", value)}>
       <Select variant="compact" aria-label="Usage" value={usage} onChange={value => update("usage", value)}>
         <option value="">All {noun}s</option>
         <option value="attached">In use</option>
         <option value="none">Unused</option>
       </Select>
-    </ListTools>
-    <div role="status" className={rows.length ? "inventory-count" : "muted"}>
-      {loading ? `Loading ${noun}s…` : rows.length ? `${rows.length} ${noun}${rows.length === 1 ? "" : "s"} shown`
-        : failed ? null : search || usage ? `No ${noun}s match these filters.` : `No ${noun}s yet.`}
-    </div>
-    {rows.length > 0 && <Table scrollLabel={kind + "s"} className="inventory-table resource-list">
+    </ListTools>}
+    {(loading || rows.length > 0) && ( <div role="status" className={rows.length ? "inventory-count" : "muted"}>
+      {loading ? `Loading ${noun}s…` : `${rows.length} ${noun}${rows.length === 1 ? "" : "s"} shown`}
+    </div>)}
+    {(rows.length > 0 || (!loading && !failed)) && <Table scrollLabel={kind + "s"} className="inventory-table resource-list">
       <thead><tr>
         {sort.header("name", kind)}
         {sort.header("usage", "Used by")}
         {sort.header("created", "Created")}
       </tr></thead>
-      <tbody>{rows.map(resource => {
-        const to = { pathname: `/${noun}s/${encodeURIComponent(resource.id)}`, search: params.toString() };
-        const more = resource.services.length - 2;
-        return <tr key={resource.id}>
-          <th scope="row">
-            <Link to={to}>{resource.name}</Link>
-            <div className="muted resource-date">Created <ActivityTime value={resource.created_at} /></div>
-          </th>
-          <td>
-            {!resource.services.length && <span className="muted" title="No services">—</span>}
-            {resource.services.slice(0, 2).map((name, i) => {
-              const id = ids.get(name);
-              return <span key={name}>{i > 0 && ", "}{id ? <Link to={`/services/${id}`}>{name}</Link> : name}</span>;
-            })}
-            {more > 0 && <> <Link to={to} aria-label={`Show ${more} more services using ${resource.name}`}>+{more}</Link></>}
-          </td>
-          <td><ActivityTime value={resource.created_at} /></td>
-        </tr>;
-      })}</tbody>
+      <tbody>
+        {!rows.length && <EmptyTableRow columns={3}>{search || usage ? `No matching ${noun}s` : `No ${noun}s yet`}</EmptyTableRow>}
+        {rows.map(resource => {
+          const to = { pathname: `/${noun}s/${encodeURIComponent(resource.id)}`, search: params.toString() };
+          const more = resource.services.length - 2;
+          return <tr key={resource.id}>
+            <th scope="row">
+              <Link to={to}>{resource.name}</Link>
+              <div className="muted resource-date">Created <ActivityTime value={resource.created_at} /></div>
+            </th>
+            <td>
+              {!resource.services.length && <span className="muted" title="No services">—</span>}
+              {resource.services.slice(0, 2).map((name, i) => {
+                const id = ids.get(name);
+                return <span key={name}>{i > 0 && ", "}{id ? <Link to={`/services/${id}`}>{name}</Link> : name}</span>;
+              })}
+              {more > 0 && <> <Link to={to} aria-label={`Show ${more} more services using ${resource.name}`}>+{more}</Link></>}
+            </td>
+            <td><ActivityTime value={resource.created_at} /></td>
+          </tr>;
+        })}
+      </tbody>
     </Table>}
   </>;
 }

@@ -1,0 +1,79 @@
+.main:has(.deploy-log) { overflow: visible; }
+.deploy-log { container-type: inline-size; }
+.deploy-table {
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.deploy-table tbody:last-child tr:last-child td { border-bottom: 0; }
+.deploy-table :is(th, td) { overflow-wrap: anywhere; }
+.deploy-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--md-sys-color-surface);
+}
+@container (max-width: 52rem) {
+  .deploy-table :is(th, td) { padding-inline: 8px; }
+}
+.deploy-table th:first-child { width: 18%; }
+.deploy-table th:nth-child(3), .deploy-table th:nth-child(5) { width: 7rem; }
+.deploy-log .list-search { flex-basis: 17rem; }
+.deploy-table tr { scroll-margin-top: 60px; }
+.deploy-table tr:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: -2px;
+}
+.deploy-caption { display: none; }
+.deploy-more {
+  margin-block: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.deploy-more > :empty { display: none; }
+.deploy-more .error { margin: 0; }
+.deploy-log .btn { min-height: 44px; }
+
+@media (max-width: 840px) {
+  .deploy-table th { top: 64px; }
+  .deploy-table tr { scroll-margin-top: 120px; }
+}
+
+@container (max-width: 42rem) {
+  .deploy-table, .deploy-table tbody { display: block; }
+  .deploy-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .deploy-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px 12px;
+    padding: 14px 4px;
+  }
+  .deploy-table tbody + tbody tr:first-child, .deploy-table tbody tr + tr { border-top: 1px solid var(--md-sys-color-outline-variant); }
+  .deploy-table td { grid-column: 1 / -1; padding: 0; border: 0; }
+  .deploy-table td:nth-child(2) { grid-column: 1; grid-row: 1; font-weight: 600; }
+  .deploy-table td:nth-child(5) { grid-column: 2; grid-row: 1; text-align: right; }
+  .deploy-table .error { max-width: 8rem; }
+  .deploy-caption { display: inline; color: var(--md-sys-color-on-surface-variant); }
+}
+
+@container (max-width: 45rem) {
+  .deploy-log .list-search { flex-basis: 100%; }
+  .deploy-log .list-search input { height: 44px; }
+  .deploy-log md-outlined-select.compact { flex: 1 1 8rem; }
+}
+
+.deploy-table tbody tr.deploy-spacer {
+  padding: 0;
+  border: 0;
+  pointer-events: none;
+}
+.deploy-table .deploy-spacer td { border: 0; padding: 0; }
