@@ -21,6 +21,9 @@
       "AuditEvent": {
         "additionalProperties": false,
         "properties": {
+          "action": {
+            "type": "string"
+          },
           "actor": {
             "type": "string"
           },
@@ -2786,6 +2789,42 @@
             "schema": {
               "description": "Only events with an ID lower than this value",
               "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Match actor, method, route or target",
+            "explode": false,
+            "in": "query",
+            "name": "search",
+            "schema": {
+              "description": "Match actor, method, route or target",
+              "type": "string"
+            }
+          },
+          {
+            "description": "HTTP status code or class (1 to 5)",
+            "explode": false,
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "description": "HTTP status code or class (1 to 5)",
+              "format": "int64",
+              "maximum": 599,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only events within the last N hours",
+            "explode": false,
+            "in": "query",
+            "name": "hours",
+            "schema": {
+              "description": "Only events within the last N hours",
+              "format": "int64",
+              "maximum": 2160,
               "minimum": 1,
               "type": "integer"
             }
