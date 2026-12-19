@@ -1,5 +1,7 @@
 # Writing a module
 
+This guide covers the current contract 3. [Contract 4](module-contract-4.md) is accepted and awaits implementation.
+
 A module is an ordinary Swarm service that the panel discovers by labels and
 renders as one of its own pages. It is not a plugin inside the binary: it
 crashes and upgrades separately, and can be written in any language as long as
