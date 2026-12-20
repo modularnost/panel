@@ -9,7 +9,7 @@ func TestCatalogApprovalBindsManifestAndToken(t *testing.T) {
 	}
 	entry := entries[0]
 	module := Module{
-		Name: entry.ID, serviceID: "service-one",
+		Name: entry.ID, ServiceID: "service-one",
 		Manifest: Manifest{Contract: ContractVersion, Name: "Metrics display", Version: entry.Install.Version, Permissions: Permissions{Required: []string{"stats:read"}}},
 	}
 	other := Module{Name: "other"}
@@ -40,7 +40,7 @@ func TestCatalogApprovalBindsManifestAndToken(t *testing.T) {
 		t.Fatal("accepted a manual module token for a catalog module")
 	}
 	reinstalled := module
-	reinstalled.serviceID = "service-two"
+	reinstalled.ServiceID = "service-two"
 	reg.Pin(reinstalled)
 	if _, ok := reg.Authenticate(t.Context(), module.Name, token); ok {
 		t.Fatal("accepted a removed service's token")

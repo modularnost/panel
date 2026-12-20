@@ -200,8 +200,16 @@ type Module struct {
 	Err          string // why it is not ready
 	LabelError   string
 	CatalogError string
-	serviceID    string
+	ServiceID    string
 	approval     *catalogApproval
+}
+
+// InstallationID survives task restarts but changes when Swarm recreates the service.
+func (m Module) InstallationID() string {
+	if m.ServiceID == "" {
+		return m.Name
+	}
+	return m.Name + ":" + m.ServiceID
 }
 
 func (m Module) OK() bool { return m.Err == "" }
@@ -381,7 +389,7 @@ func (r *Registry) discoverServices(ctx context.Context, svcs []docker.Service) 
 			Name:         name,
 			Service:      sv.Name,
 			PullRegistry: sv.Labels[LabelPullRegistry],
-			serviceID:    sv.ID,
+			ServiceID:    sv.ID,
 		}
 		if !ValidID(name) {
 			m.LabelError = LabelID + " must match " + moduleID.String()
@@ -429,7 +437,7 @@ func (r *Registry) discoverServices(ctx context.Context, svcs []docker.Service) 
 // A catalog override only applies to this installation and approved image.
 func (m Module) ApprovalKey() string {
 	if m.approval != nil {
-		return "catalog:" + m.serviceID + ":" + m.Name + ":" + m.approval.Image
+		return "catalog:" + m.ServiceID + ":" + m.Name + ":" + m.approval.Image
 	}
 	return strings.ToLower(m.Name)
 }

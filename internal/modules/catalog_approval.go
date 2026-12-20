@@ -57,10 +57,10 @@ func (m Module) verifyApprovedManifest() error {
 
 func (r *Registry) moduleToken(m Module) string {
 	if m.approval == nil {
-		return r.Token(m.Name)
+		return r.Token(m.InstallationID())
 	}
 	mac := hmac.New(sha256.New, r.secret)
-	fmt.Fprintf(mac, "catalog-module:%s:%s:%s", m.Name, m.serviceID, m.approval.Image)
+	fmt.Fprintf(mac, "catalog-module:%s:%s:%s", m.Name, m.ServiceID, m.approval.Image)
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
@@ -68,7 +68,7 @@ func (r *Registry) Authenticate(ctx context.Context, name, token string) (Module
 	if !r.ValidToken(name, token) {
 		r.mu.Lock()
 		cached := slices.ContainsFunc(r.cached, func(m Module) bool {
-			return m.Name == name && m.approval != nil && hmac.Equal([]byte(r.moduleToken(m)), []byte(token))
+			return m.Name == name && hmac.Equal([]byte(r.moduleToken(m)), []byte(token))
 		})
 		r.mu.Unlock()
 		if !cached {

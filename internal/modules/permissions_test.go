@@ -20,7 +20,7 @@ func TestCatalogPermissionOverrides(t *testing.T) {
 	approvals := approvalsByName{"builder": {read, update}}
 	r := NewRegistry(nil, "secret", approvals)
 	m := Module{
-		Name: "builder", serviceID: "original",
+		Name: "builder", ServiceID: "original",
 		Manifest: Manifest{Permissions: Permissions{Required: []string{read}, Optional: []string{update}}},
 		approval: &catalogApproval{Image: "image", Permissions: []string{read, update}},
 	}
@@ -36,7 +36,7 @@ func TestCatalogPermissionOverrides(t *testing.T) {
 	check(nil, []string{read}, []string{update})
 	approvals[m.ApprovalKey()] = []string{read, update}
 	check([]string{update, read}, nil, nil)
-	m.serviceID = "replacement"
+	m.ServiceID = "replacement"
 	check([]string{read}, nil, []string{update})
 }
 
