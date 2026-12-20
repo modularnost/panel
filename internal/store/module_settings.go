@@ -63,7 +63,7 @@ func (d *DB) SetModuleSecret(ctx context.Context, id, name string, value *string
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	aad := []byte(id + "\x00" + name)
 	var old []byte
 	err = tx.QueryRowContext(ctx, "SELECT ciphertext FROM module_secrets WHERE installation=? AND name=?", id, name).Scan(&old)
