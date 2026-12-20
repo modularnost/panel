@@ -17,12 +17,23 @@ Choose **Install** on a compatible catalog entry, review the version and permiss
 
 The panel fetches the catalog hourly. If a refresh fails, cached entries remain visible and installations wait for a successful refresh. **Installed** shows the cluster's modules.
 
-Modules installed from the catalog use the approved image digest and permissions. A module with a data volume stays on its selected Swarm node. Removing its service keeps the volume and placement for reinstallation.
+The catalog ID becomes the `panel.module` label. The catalog title is for browsing.
+The panel checks the pinned image digest and compares the manifest name, version,
+contract and both permission sets with the approved entry. A mismatch blocks access.
+Catalog installation grants required permissions. Enable optional permissions later
+under **Modules / Installed**. Modules installed from an image require separate approval.
+
+For Contract 4 entries, keep `schema_version` at 1. Set `name` to the exact manifest
+display name and `requires.contract` to 4. Supply both permission lists, for example
+`"permissions":{"required":["stats:read"],"optional":[]}`. For managed installs,
+`install.version` must match the manifest and `install.image` must include the digest.
+
+A module with a data volume stays on its selected Swarm node. Removing its service keeps the volume and placement for reinstallation.
 
 The catalog offers installation for supported Swarm services and stacks and
 links to guides for manual entries. The panel skips entries that use an installation
 kind it does not support so administrators can still install other modules.
-Installed modules are discovered from service labels in the cluster. For modules installed outside the catalog, open **Modules → Installed** as an administrator and select **Approve** to grant the permissions requested by the current manifest. **Revoke** clears the approval.
+Installed modules are discovered from service labels in the cluster. For modules installed outside the catalog, open **Modules → Installed** as an administrator and select **Approve permissions** to grant required and selected optional permissions. **Revoke** clears the approval.
 
 Administrators can run preflight for a `swarm_stack` entry through the API. The
 panel finds its Swarm overlay, validates the bundle manifest and file paths

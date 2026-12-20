@@ -9,25 +9,32 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 )
 
 const LabelCatalogApproval = "panel.module.catalog"
 
 type catalogApproval struct {
-	ID          string   `json:"id"`
-	Image       string   `json:"image"`
-	Version     string   `json:"version"`
-	Permissions []string `json:"permissions"`
+	Name        string      `json:"name"`
+	Contract    int         `json:"contract"`
+	ID          string      `json:"id"`
+	Image       string      `json:"image"`
+	Version     string      `json:"version"`
+	Permissions Permissions `json:"permissions"`
 }
 
 func (e CatalogEntry) ApprovalLabel() string {
-	body, _ := json.Marshal(catalogApproval{ID: e.ID, Image: e.Install.Image, Version: e.Install.Version, Permissions: e.Permissions})
+	body, _ := json.Marshal(catalogApproval{
+		ID: e.ID, Name: e.Name, Contract: e.Requires.Contract,
+		Image: e.Install.Image, Version: e.Install.Version, Permissions: e.Permissions,
+	})
 	return string(body)
 }
 
 func (m *Module) loadApproval(raw, image string) error {
 	var approval catalogApproval
-	if err := json.Unmarshal([]byte(raw), &approval); err != nil || approval.Permissions == nil ||
+	if err := json.Unmarshal([]byte(raw), &approval); err != nil || approval.Contract != ContractVersion || strings.TrimSpace(approval.Name) == "" ||
+		approval.Permissions.Required == nil || approval.Permissions.Optional == nil || approval.Permissions.validate() != nil ||
 		!catalogVersion.MatchString(approval.Version) || !catalogImage.MatchString(approval.Image) {
 		return errors.New("invalid catalog approval")
 	}
@@ -46,10 +53,20 @@ func (m Module) verifyApprovedManifest() error {
 	if a == nil {
 		return nil
 	}
+	if m.Manifest.Contract != a.Contract {
+		return errors.New("manifest contract differs from the catalog")
+	}
+	if m.Manifest.Name != a.Name {
+		return errors.New("manifest display name differs from the catalog")
+	}
 	if m.Manifest.Version != a.Version {
 		return errors.New("manifest version differs from the catalog")
 	}
-	if !slices.Equal(slices.Sorted(slices.Values(m.Manifest.Permissions.All())), slices.Sorted(slices.Values(a.Permissions))) {
+	same := func(x, y []string) bool {
+		return slices.Equal(slices.Sorted(slices.Values(x)), slices.Sorted(slices.Values(y)))
+	}
+	p := m.Manifest.Permissions
+	if !same(p.Required, a.Permissions.Required) || !same(p.Optional, a.Permissions.Optional) {
 		return errors.New("manifest permissions differ from the catalog")
 	}
 	return nil
