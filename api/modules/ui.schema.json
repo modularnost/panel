@@ -1,0 +1,517 @@
+{
+  "$defs": {
+    "field": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "label": {
+              "type": "string"
+            },
+            "name": {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "type": {
+              "const": "text"
+            },
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "label": {
+              "type": "string"
+            },
+            "name": {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "options": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "label": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "value"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "type": {
+              "const": "select"
+            },
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "type",
+            "options"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "label": {
+              "type": "string"
+            },
+            "name": {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "type": {
+              "const": "textarea"
+            },
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "label": {
+              "type": "string"
+            },
+            "name": {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "type": {
+              "const": "password"
+            },
+            "value": false
+          },
+          "required": [
+            "name",
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "label": {
+              "type": "string"
+            },
+            "name": {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "type": {
+              "const": "number"
+            },
+            "value": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "name",
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "label": {
+              "type": "string"
+            },
+            "name": {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "type": {
+              "const": "switch"
+            },
+            "value": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "name",
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "label": {
+              "type": "string"
+            },
+            "name": {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "options": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "label": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "value"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "type": {
+              "const": "multiselect"
+            },
+            "value": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "name",
+            "type",
+            "options"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "blocks": {
+      "items": {
+        "oneOf": [
+          {
+            "properties": {
+              "action": {
+                "pattern": "^/action/[^?#\\\\%;]+$",
+                "type": "string"
+              },
+              "fields": {
+                "items": {
+                  "$ref": "#/$defs/field"
+                },
+                "maxItems": 50,
+                "type": "array"
+              },
+              "type": {
+                "const": "form"
+              }
+            },
+            "required": [
+              "type",
+              "fields",
+              "action"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "action": {
+                "pattern": "^/action/[^?#\\\\%;]+$",
+                "type": "string"
+              },
+              "label": {
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "type": {
+                "const": "button"
+              },
+              "values": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              }
+            },
+            "required": [
+              "type",
+              "label",
+              "action"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "series": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "points": {
+                      "items": {
+                        "items": {
+                          "type": "number"
+                        },
+                        "maxItems": 2,
+                        "minItems": 2,
+                        "type": "array"
+                      },
+                      "maxItems": 2000,
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "points"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 8,
+                "type": "array"
+              },
+              "type": {
+                "const": "chart"
+              }
+            },
+            "required": [
+              "type",
+              "series"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "columns": {
+                "items": {
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "rows": {
+                "items": {
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "type": {
+                "const": "table"
+              }
+            },
+            "required": [
+              "type",
+              "columns",
+              "rows"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "options": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "label": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "value"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "param": {
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "type": {
+                "const": "choice"
+              }
+            },
+            "required": [
+              "type",
+              "param",
+              "options"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "type": {
+                "const": "text"
+              }
+            },
+            "required": [
+              "type",
+              "text"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "type": {
+                "const": "heading"
+              }
+            },
+            "required": [
+              "type",
+              "text"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "type": {
+                "const": "banner"
+              }
+            },
+            "required": [
+              "type",
+              "text"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "type": {
+                "const": "stat"
+              },
+              "value": {
+                "type": [
+                  "string",
+                  "number"
+                ]
+              }
+            },
+            "required": [
+              "type",
+              "label",
+              "value"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "max": {
+                "type": "number"
+              },
+              "type": {
+                "const": "meter"
+              },
+              "value": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "type",
+              "value",
+              "max"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "items": {
+                "items": {
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "type": {
+                "const": "facts"
+              }
+            },
+            "required": [
+              "type",
+              "items"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "type": {
+                "const": "code"
+              }
+            },
+            "required": [
+              "type",
+              "text"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "href": {
+                "type": "object"
+              },
+              "text": {
+                "type": "string"
+              },
+              "type": {
+                "const": "link"
+              }
+            },
+            "required": [
+              "type",
+              "text",
+              "href"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "maxItems": 200,
+      "type": "array"
+    },
+    "ui": {
+      "const": 2
+    }
+  },
+  "required": [
+    "ui",
+    "blocks"
+  ],
+  "type": "object"
+}

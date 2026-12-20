@@ -1,6 +1,8 @@
 # Writing a module
 
-This guide covers the current contract 3. [Contract 4](module-contract-4.md) is accepted and awaits implementation.
+This guide targets the Contract 4 candidate. Use a matching panel build.
+See the [Module OpenAPI](../api/modules/openapi.json), [manifest schema](../api/modules/manifest.schema.json)
+and [UI 2 schema](../api/modules/ui.schema.json).
 
 A module is an ordinary Swarm service that the panel discovers by labels and
 renders as one of its own pages. It is not a plugin inside the binary: it
@@ -16,87 +18,42 @@ can do.
 
 ## Quick start
 
-Start from [examples/metrics-module](../examples/metrics-module): a `ui` page,
-the only kind there is. It sends blocks (numbers, a table,
-charts with a range to pick), asks for a permission (`stats:read`), samples the
-core on a timer and tells the panel when its pages changed. Note that the panel
-already shows those numbers on its own Resources page — that module is a
-demonstration, not a feature to install.
-[examples/hello-module](../examples/hello-module) is the smaller one: a page
-with a form whose action asks the core to redeploy a service. Then:
-
-```sh
-docker build -t my-module:latest .
-docker service create --name my_module \
-  --network "$PANEL_NETWORK" \
-  --label panel.module=true \
-  --label panel.module.name=my \
-  --label panel.module.version=0.1.0 \
-  --env PANEL_CORE_URL="${PANEL_CORE_URL:-http://panel:8080}" \
-  my-module:latest
-```
-
-Set `PANEL_NETWORK` to the panel's overlay network before running the command.
-The installer uses `modularnost` by default. For a manually deployed stack,
-use its private overlay network and set `PANEL_CORE_URL` to the actual panel
-service address.
-
-When running the example unchanged under a name other than `metrics`, also
-set `PANEL_MODULE_NAME` to the value of its `panel.module.name` label.
-
-Open **Modules → Installed** as an administrator after discovery and select
-**Approve** to grant the permissions requested by the manifest. The entry
-shows a discovery error if the panel could not load the module. A ready module
-with a navigation contribution appears in the menu for the roles allowed by
-that contribution.
+Follow the build and Swarm commands in [Hello](../examples/hello-module/README.md)
+for a redeploy form or [Metrics](../examples/metrics-module/README.md) for charts.
 
 ## The contract
 
 ### Service labels
 
-| Label | | |
-| --- | --- | --- |
-| `panel.module` | `true` | required, or the module stays invisible |
-| `panel.module.name` | `hello` | the name of the module; changing it changes the token too |
-| `panel.module.version` | `0.1.0` | display only |
-| `panel.module.port` | `8080` | optional decimal number from 1 to 65535 without signs, spaces or leading zeros (default 8080) |
+Keep the port private on the panel overlay. Choose a stable service label
+`panel.module=<id>` matching `^[a-z][a-z0-9-]{0,62}$`. Set `panel.module.port`
+only if the server listens on a port other than 8080. The examples expect
+`PANEL_MODULE_NAME` to match the ID and `PANEL_CORE_URL` to reach the panel
+on the overlay. Use an image available on all eligible Swarm nodes.
 
-The core connects to `http://<swarm service name>:<port>`, resolved by Swarm's
-DNS. Don't publish that port — from the outside the module is reachable only
-through the panel, behind its authentication.
+### Discovery and approvals
 
-### `GET /manifest`
-
-The only required endpoint. The core fetches it during discovery, every 15
-seconds, with `X-Panel-Module` and `X-Panel-Token` set — that is how a module
-receives its token, before any user request and again after the core restarts
-with a new secret. Verify a new token against the configured core before
-replacing a working token. Return the manifest before waiting for verification
-so the core can finish discovery. Use the direct core URL and disable redirects
-on requests carrying credentials.
+Return HTTP 200 and JSON from `GET /manifest`, the only required endpoint.
+Background modules can omit contributions. Only `contract`, display `name`
+and `version` are required.
 
 ```json
 {
-  "contract": 3,
-  "name": "hello",
-  "version": "0.1.0",
-  "contributions": [
-    {"slot": "nav", "title": "Hello", "path": "/", "role": "operator"}
-  ],
-  "permissions": ["service:read", "service:update"]
+  "contract": 4,
+  "name": "Metrics",
+  "version": "0.2.0",
+  "permissions": {"required": ["stats:read"], "optional": []},
+  "contributions": [{"slot": "nav", "title": "Metrics", "path": "/", "role": "viewer"}]
 }
 ```
 
-| Field | |
-| --- | --- |
-| `contract` | required, `3`. A manifest without it, or with another number, makes the module show as failed |
-| `contributions` | what the module adds to the panel, see below |
-| `permissions` | what the module may ask the core for, see below |
-| `name`, `version` | informational; routing uses the label values |
-
-If `/manifest` is missing, returns anything but 200, or does not pass the
-checks above, the module is listed as broken with the error text and stays out
-of the menu.
+Open **Modules / Installed** as an administrator, review required permissions,
+select optional permissions and choose **Approve permissions**. Manual grants
+belong to this installation. Catalog grants are limited by the approved image
+and permissions. Request each permission once. Missing required grants leave
+the module pending. Disable only the affected features for missing optional grants.
+Read `GET /internal/self` for `id`, `contract` and `permissions.granted`,
+`permissions.pending` and `permissions.denied`. This works before approval.
 
 ### Contributions
 
@@ -117,7 +74,7 @@ normalized path must agree on its role. This includes `/report` and `/report/`.
 
 The panel shows the page: `nav` and `services.action` open it as a screen,
 `service.tab` shows it inside the service's page and passes the service as
-`?service=<name>&stack=<stack>&id=<id>`. A slot the panel does not know is
+`?name=<name>&stack=<stack>&id=<id>`. A slot the panel does not know is
 ignored, so a manifest written for a newer panel still loads on an older one.
 The context is a convenience, not proof: anybody can write that query, so a
 module that acts on it checks the caller's role (the headers below) like on any
@@ -142,7 +99,7 @@ A contribution answers `GET <path>` with JSON, a document of blocks the panel
 draws, in its own look, theme and phone layout:
 
 ```json
-{"ui": 1, "blocks": [
+{"ui": 2, "blocks": [
   {"type": "choice", "param": "range", "value": "6h",
    "options": [{"value": "1h", "label": "1h"}, {"value": "6h", "label": "6h"}]},
   {"type": "chart", "title": "CPU", "unit": "percent", "sync": "time",
@@ -156,13 +113,13 @@ draws, in its own look, theme and phone layout:
 
 The panel asks as the signed-in viewer (the headers below) and only for a path
 the manifest declared; the role of the contribution applies.
-For a tab the context is in the query (`?service=<name>`), and
+For a tab the context is in the query (`id`, `name`, `stack`), and
 so is what a `choice` block set (`?range=24h`): the panel keeps it in its own
 URL and asks again when it changes.
 The panel parses and encodes these parameters before forwarding them. Repeated
 values are preserved, and invalid query syntax returns HTTP 400.
 
-`ui` is the version of the vocabulary: `1`. A block the panel does not know is shown as unsupported and the rest of the page still draws, so a module may use blocks of a newer panel on an older one. Text is only text: no HTML, no styles, no scripts. A document is refused over 1 MiB, 200 blocks, 8 series in a chart or 2000 points in a series. A manifest is refused over 64 KiB.
+`ui` is the version of the vocabulary: `2`. A block the panel does not know is shown as unsupported and the rest of the page still draws, so a module may use blocks of a newer panel on an older one. Text is only text: no HTML, no styles, no scripts. A document is refused over 1 MiB, 200 blocks, 8 series in a chart or 2000 points in a series. A manifest is refused over 64 KiB.
 
 | Block | Fields |
 | --- | --- |
@@ -178,7 +135,7 @@ values are preserved, and invalid query syntax returns HTTP 400.
 | `choice` | `param`, `value`, `options`: `{value, label}`; picking one asks for the page again with `?<param>=<value>` |
 | `link` | `text`, `href` |
 | `button` | `label`, `action` (a path below `/action/`), `values` (fixed strings), `confirm` (a question the panel asks first), `tone` (`danger`) |
-| `form` | `fields`, `action`, `submit` (the button's text), `confirm`; a field is `{name, label, type, value, options}` with `type` `text` (default), `select` (`options`: `{value, label}`) or `switch` |
+| `form` | `fields`, `action`, `submit` (the button's text), `confirm`; a field is `{name, label, type, value, options}` with `type` `text` (default), `select` (`options`: `{value, label}`), `switch`, `number`, `textarea`, `multiselect` or `password` |
 
 A value is a string or a number, and a table cell may also be
 `{"text": "...", "href": ..., "tone": "ok"}`. A column `type` is `text` (the
@@ -195,24 +152,18 @@ An `href` is one of `{"path": "/service?name=x"}` (a page of the module),
 
 A `button` or a `form` makes the panel send `POST <action>` to the module, as
 the signed-in viewer, with the fixed `values` of the button or the fields of the
-form as a JSON object of strings (a switch is `"true"` or `"false"`):
+form as a JSON object. Switches send booleans, numbers send JSON numbers,
+multiselects send arrays of strings and other fields send strings. Preserve
+`false`, `0` and `[]`. Never include a password value in a document. An omitted
+password keeps the existing secret.
 
-```http
-POST /action/redeploy HTTP/1.1
-Content-Type: application/json
-X-Panel-User: ann
-...
-
-{"service": "shop_web"}
-```
-
-Answer `2xx`, optionally with `{"message": "redeployed"}`, which the panel shows
-under the block; anything else is shown as the error, with the body as the
-reason (up to 4 KiB). The panel then asks for the page again. The role is the
-one of the longest declared `path` that covers the action, as for a page: give a
-dangerous action its own `path` in the manifest with a higher `role`. An action
+Return an empty success or JSON within 4 KiB, for example
+`{"message":"Saved","refresh":true}`. Use `{"navigate":{"path":"/settings"}}`
+only for a declared path in this module. For validation errors return HTTP 422
+with `{"error":{"fields":{"service":"Choose a service"}}}`.
+The panel checks roles on both the page and the action. An action
 must use a canonical path below `/action/` without query, fragment, percent
-escapes, backslashes, or path parameters. Its page must be declared as `ui`.
+escapes, backslashes, or path parameters. Declare the page in the manifest.
 
 ### Telling the panel a page changed
 
@@ -279,16 +230,23 @@ X-Panel-Module: metrics
 X-Panel-Token: <whatever arrived in X-Panel-Token>
 ```
 
-The core derives the token from its secret and the module name. For catalog
-installs it also binds the token to the service ID and approved image.
+Use the configured core URL and reject redirects. Verify the proposed token
+with `GET /internal/self` and check the returned ID and contract before saving it.
+Verify asynchronously during discovery so the manifest response can complete.
+Keep working credentials if verification fails. Check the user signature and
+timestamp before acting on a user request.
 
-| Endpoint | Permission | Returns |
+| Endpoint | Permission | Result |
 | --- | --- | --- |
-| `GET /internal/services` | `service:read` | services with their status |
-| `GET /internal/stats` | `stats:read` | CPU, memory, network and block I/O counters per replica; `?service=<name>` narrows it |
-| `POST /internal/services/{name}/update` | `service:update` | force-update, recorded in deploy history |
-| `POST /internal/services` | `service:create` | creates a service from `{name, image, env, labels, replicas}`; `201` |
-| `POST /internal/services/{name}/image` | `service:create` | moves a service **this module created** to the tag `{"tag": "..."}`, new task first; `403` for any other |
+| `GET /internal/services`, `GET /internal/services/{id}` | `service:read` | List under `items` or one service |
+| `GET /internal/stats` | `stats:read` | Replica samples under `items` |
+| `POST /internal/services/{id}/redeploy` | `service:redeploy` | Deployment result |
+| `POST /internal/services` | `service:create` | HTTP 201 with `id` and `name` |
+| `PUT /internal/services/{id}/image` | `service:image:update` | Set `{"tag":"v2"}` on a service created by this module |
+
+Use the Docker service ID in paths. Handle HTTP status and `error.code`,
+display `error.message` and map optional `error.fields` to inputs.
+A 401 indicates invalid credentials. A 403 indicates missing access or ownership.
 
 A service made through `POST /internal/services` joins the panel's network and publishes no port. Traefik HTTP router, service, and middleware names must match the service name or start with it followed by a hyphen, and routers cannot set `priority`. The core refuses all other `traefik.*` labels except `traefik.enable` and the `network` and `lbswarm` labels under `traefik.swarm.*` and `traefik.docker.*`. The core reserves `panel.*` and adds `panel.owner=<module>` so only that module can move the service to another image. Both calls are recorded in deploy history as `module:<name>`.
 
@@ -299,7 +257,7 @@ Every eligible node's Docker engine must be able to resolve and reach that host.
 The core sends saved credentials to Docker on service creation and tag updates
 when the image uses the approved host.
 
-`/internal/stats` returns one object per replica:
+Each entry in `/internal/stats` response `items` describes a replica.
 
 ```json
 {"node":"worker-2","service":"api","stack":"shop","slot":1,
@@ -315,8 +273,6 @@ resets its counters.
 
 `node` is the node the replica runs on. A node whose agent cannot be reached comes back as a single row with `err` set instead of numbers — render it, do not drop it, or a broken node looks like an idle one. On a single-node install without agents every row carries that node's own name. The optional `partial` field is `true` on error rows for failed agent discovery or unresponsive nodes.
 
-Successful module API responses with a body use JSON. `/internal/*` errors use the HTTP status code and a newline-terminated plain text message (`Content-Type: text/plain; charset=utf-8`). Use the status code to handle failures. `401` means a missing or invalid token or a module service missing from the cluster. For an authenticated module, `403` can mean a required permission is absent from the manifest, awaits approval, or is refused because the module tried to change the image of a service it did not create.
-
 Add `?service=<name>` to `/internal/stats` when you only care about one
 service. The panel then samples that service alone instead of opening a stats
 stream to every container in the cluster — on a large cluster that is the
@@ -324,37 +280,23 @@ difference between a fast page and a slow one. Each call takes about a second
 either way: CPU percent needs two samples to produce a delta, so poll on a
 timer, do not block your page render on it.
 
-A module installed outside the catalog can use only permissions that its current manifest requests and an administrator has approved for its module name. Its pages and navigation are available while permissions are pending. On the Modules page, **Approve** saves the full set currently requested and **Revoke** clears the approval. Catalog modules use the permissions pinned at installation. Request only the permissions the module needs so administrators can assess them before installing it.
+## Storage and lifecycle
 
-## Gotchas
+Use `GET` and `PUT /internal/settings` for one JSON object. The module validates
+and migrates it. Store secrets separately via `GET`, `PUT` and `DELETE` on
+`/internal/secrets/{secret}` with `{"value":"..."}` for writes. Limit writes to
+64 KiB. Keep operational history in module storage.
 
-**The token arrives with the manifest request.** Verify it on discovery so
-scheduled work can run even when nobody has opened a page. See `remember()` in
-[metrics-module](../examples/metrics-module/main.go).
+Uninstall retains settings and encrypted secrets. A new service with the same
+name has no access to them. An administrator can [restore or purge retained data](catalog.md#retained-data-in-contract-4).
+Recovery requires an empty destination, the original ID, image digest and
+installation method. Pin manual images by digest to enable recovery.
 
-**Discovery is cached for 15 seconds.** Changed your manifest? Wait.
+## Publishing
 
-**Changing `panel.module.name` changes both the URL and the token.** Existing
-links break.
+From the repository root, install `jsonschema==4.26.0` in a Python environment
+and run `python scripts/check_modules.py` with Go available. This checks committed
+specifications and runs both examples against a local core fixture.
+Regenerate after contract changes with `python scripts/module_specs.py --write`.
 
-**The core enforces the role of the contribution, not what your page does.**
-It lets a user in when their role is at least the one of the longest matching
-`path`, and everything else needs `operator`. If one page exposes both a view
-and a dangerous action, give the action its own path with a higher `role`, or
-check `X-Panel-Role` yourself.
-
-## Checklist before publishing
-
-Modules live in their own repositories, with their own CI and their own image —
-that is the point of them being separate services. When yours works, add a row
-to [catalog.md](catalog.md) so people can find it.
-
-- [ ] `/manifest` returns valid JSON and a 200, with `"contract": 3`
-- [ ] a page answers `{"ui": 1, "blocks": [...]}`; there is no HTML
-- [ ] every contribution has the lowest `role` that is safe, and dangerous
-      paths are covered by a higher one
-- [ ] `permissions` lists only what is actually used
-- [ ] the port is not published outside the cluster
-- [ ] the service is on the panel's overlay network
-- [ ] the image is built by your CI, not from a laptop
-- [ ] `X-Panel-Token` never reaches the logs
+Follow [Submit a module](https://github.com/modularnost/module-catalog#submit-a-module) and open a pull request updating `catalog.json`.
