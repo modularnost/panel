@@ -114,6 +114,8 @@ func TestSchemasMatchResponseTypes(t *testing.T) {
 		"NodeUsage":              nodeUsage{},
 		"Join":                   apiJoin{},
 		"Module":                 apiModule{},
+		"RetainedModule":         apiRetainedModule{},
+		"ModuleDataAction":       apiModuleDataAction{},
 		"Contribution":           apiContribution{},
 		"Webhook":                Webhook{},
 		"WebhookCreated":         apiWebhookCreated{},

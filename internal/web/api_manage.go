@@ -9,6 +9,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"modularnost/internal/docker"
+	"modularnost/internal/modules"
 	"modularnost/internal/store"
 )
 
@@ -131,7 +132,7 @@ func (s *Server) registerManage(api huma.API) {
 		if err != nil {
 			return nil, backendProblem(http.StatusBadGateway, "docker_error", err)
 		}
-		if !found {
+		if !found || service.ID != m.ServiceID || service.Labels[modules.LabelID] != m.Name {
 			return nil, problem(http.StatusNotFound, "not_found", "no such module service")
 		}
 		stack := catalogStackName(m.Name)

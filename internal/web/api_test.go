@@ -848,6 +848,8 @@ func TestAPIManagementIsAdminOnly(t *testing.T) {
 		{"DELETE", "/api/v1/webhooks/1", ``},
 		{"POST", "/api/v1/modules", `{"name":"m","image":"img"}`},
 		{"DELETE", "/api/v1/modules/m", ``},
+		{"GET", "/api/v1/module-data", ``},
+		{"POST", "/api/v1/module-data/m/old", `{"action":"purge","confirm":"old"}`},
 	}
 	for _, a := range actions {
 		if status, _ := send(t, c, a.method, base+a.path, j, a.body); status != 401 {

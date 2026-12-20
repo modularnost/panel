@@ -120,6 +120,7 @@ type apiApproveModulePermissions struct {
 func (s *Server) registerModules(api huma.API, viewer huma.Middlewares) {
 	admin := s.humaAuth(api, store.RoleAdmin)
 	s.registerModulePermissions(api, admin)
+	s.registerModuleData(api, admin)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "list-modules", Method: http.MethodGet, Path: "/api/v1/modules",

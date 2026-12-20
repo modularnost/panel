@@ -200,6 +200,7 @@ type Module struct {
 	Err          string // why it is not ready
 	LabelError   string
 	CatalogError string
+	Digest       string
 	ServiceID    string
 	approval     *catalogApproval
 }
@@ -210,6 +211,10 @@ func (m Module) InstallationID() string {
 		return m.Name
 	}
 	return m.Name + ":" + m.ServiceID
+}
+
+func (m Module) StorageOwner() store.ModuleOwner {
+	return store.ModuleOwner{Name: m.Name, ServiceID: m.ServiceID, Digest: m.Digest, Catalog: m.CatalogManaged()}
 }
 
 func (m Module) OK() bool { return m.Err == "" }
@@ -390,6 +395,7 @@ func (r *Registry) discoverServices(ctx context.Context, svcs []docker.Service) 
 			Service:      sv.Name,
 			PullRegistry: sv.Labels[LabelPullRegistry],
 			ServiceID:    sv.ID,
+			Digest:       sv.Digest,
 		}
 		if !ValidID(name) {
 			m.LabelError = LabelID + " must match " + moduleID.String()
@@ -439,7 +445,7 @@ func (m Module) ApprovalKey() string {
 	if m.approval != nil {
 		return "catalog:" + m.ServiceID + ":" + m.Name + ":" + m.approval.Image
 	}
-	return strings.ToLower(m.Name)
+	return strings.ToLower(m.InstallationID())
 }
 
 func (r *Registry) loadPermissions(ctx context.Context, m *Module) {

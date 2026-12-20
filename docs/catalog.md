@@ -100,3 +100,19 @@ A module you install is code running inside your cluster. Check:
 A module never gets `docker.sock`. Everything it can do to the cluster goes
 through the core's internal API, limited to the permissions the manifest requests and the panel has approved —
 which is what makes reading that list worth the minute it takes.
+
+### Retained data in contract 4
+
+Removing a module keeps its panel settings and encrypted secrets. Administrators
+can review them under **Modules → Installed → Retained module data**. The list
+shows installation details only. Back up SQLite and the [encryption key](operations.md#backup-and-restore) separately.
+
+To restore, reinstall the same module ID with the original SHA-256 image digest
+and installation method (catalog or manual). For manual installs, pin the image
+by digest. Choose **Restore** and confirm the new Swarm service ID. The panel
+moves both settings and secrets together. Recovery requires an empty destination
+and a verified source digest. Review permissions separately.
+
+**Delete data** requires confirmation and permanently removes only the selected
+installation's settings and secrets from the panel database. Docker volumes,
+other installations and existing backups are unaffected.

@@ -30,10 +30,21 @@ func (d *DB) ModuleSettings(ctx context.Context, id string) (json.RawMessage, er
 	return json.RawMessage(doc), err
 }
 
-func (d *DB) SaveModuleSettings(ctx context.Context, id string, doc json.RawMessage) error {
-	_, err := d.ExecContext(ctx, `INSERT INTO module_settings (installation, document) VALUES (?, ?)
- ON CONFLICT(installation) DO UPDATE SET document=excluded.document`, id, string(doc))
-	return err
+func (d *DB) SaveModuleSettings(ctx context.Context, owner ModuleOwner, doc json.RawMessage) error {
+	tx, err := d.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := owner.record(ctx, tx); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO module_settings (installation, document) VALUES (?, ?)
+ ON CONFLICT(installation) DO UPDATE SET document=excluded.document`, owner.ID(), string(doc))
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 var ErrModuleSecretUnavailable = errors.New("module secret unavailable")
@@ -55,7 +66,7 @@ func (d *DB) ModuleSecret(ctx context.Context, id, name string, c cipher.AEAD) (
 }
 
 // Verify the previous value in the same transaction before replacing or deleting it.
-func (d *DB) SetModuleSecret(ctx context.Context, id, name string, value *string, c cipher.AEAD) error {
+func (d *DB) SetModuleSecret(ctx context.Context, owner ModuleOwner, name string, value *string, c cipher.AEAD) error {
 	if c == nil {
 		return ErrModuleSecretUnavailable
 	}
@@ -64,6 +75,7 @@ func (d *DB) SetModuleSecret(ctx context.Context, id, name string, value *string
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	id := owner.ID()
 	aad := []byte(id + "\x00" + name)
 	var old []byte
 	err = tx.QueryRowContext(ctx, "SELECT ciphertext FROM module_secrets WHERE installation=? AND name=?", id, name).Scan(&old)
@@ -77,6 +89,9 @@ func (d *DB) SetModuleSecret(ctx context.Context, id, name string, value *string
 	if value == nil {
 		_, err = tx.ExecContext(ctx, "DELETE FROM module_secrets WHERE installation=? AND name=?", id, name)
 	} else {
+		if err := owner.record(ctx, tx); err != nil {
+			return err
+		}
 		sealed := c.Seal(nil, nil, []byte(*value), aad)
 		_, err = tx.ExecContext(ctx, `INSERT INTO module_secrets (installation,name,ciphertext) VALUES (?,?,?)
  ON CONFLICT(installation,name) DO UPDATE SET ciphertext=excluded.ciphertext`, id, name, sealed)

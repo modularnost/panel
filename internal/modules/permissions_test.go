@@ -80,3 +80,17 @@ func TestEffectiveModulePermissions(t *testing.T) {
 		})
 	}
 }
+
+func TestManualApprovalIsInstallationScoped(t *testing.T) {
+	m := Module{Name: "builder", ServiceID: "old", Manifest: Manifest{Permissions: Permissions{Required: []string{"service:read"}}}}
+	r := NewRegistry(nil, "secret", approvalsByName{m.ApprovalKey(): {"service:read"}})
+	r.loadPermissions(t.Context(), &m)
+	if len(m.Granted) != 1 {
+		t.Fatal("missing original approval")
+	}
+	m.ServiceID = "new"
+	r.loadPermissions(t.Context(), &m)
+	if len(m.Granted) != 0 {
+		t.Fatal("replacement inherited approval")
+	}
+}

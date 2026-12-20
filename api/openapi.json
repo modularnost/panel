@@ -990,6 +990,31 @@
         ],
         "type": "object"
       },
+      "ModuleDataAction": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "restore",
+              "purge"
+            ],
+            "type": "string"
+          },
+          "confirm": {
+            "description": "Removed Swarm service ID",
+            "type": "string"
+          },
+          "target_id": {
+            "description": "Required for restore",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "confirm"
+        ],
+        "type": "object"
+      },
       "ModuleInstall": {
         "additionalProperties": false,
         "properties": {
@@ -1741,6 +1766,33 @@
         },
         "required": [
           "id"
+        ],
+        "type": "object"
+      },
+      "RetainedModule": {
+        "additionalProperties": false,
+        "properties": {
+          "catalog": {
+            "type": "boolean"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "service_id": {
+            "type": "string"
+          },
+          "target_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "service_id",
+          "digest",
+          "catalog"
         ],
         "type": "object"
       },
@@ -3910,6 +3962,104 @@
           }
         ],
         "summary": "Verify a worker pull and save credentials for the exact endpoint"
+      }
+    },
+    "/api/v1/module-data": {
+      "get": {
+        "description": "Requires the admin role.",
+        "operationId": "list-retained-modules",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RetainedModule"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List settings and secrets retained after module removal"
+      }
+    },
+    "/api/v1/module-data/{name}/{id}": {
+      "post": {
+        "description": "Requires the admin role.",
+        "operationId": "manage-module-data",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModuleDataAction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Restore or permanently delete a removed installation's panel data"
       }
     },
     "/api/v1/modules": {
