@@ -498,7 +498,17 @@ func TestStatsEndpointsKeepPartialMarker(t *testing.T) {
 			w := httptest.NewRecorder()
 			handler.ServeHTTP(w, req)
 			var rows []map[string]any
-			if err := json.Unmarshal(w.Body.Bytes(), &rows); w.Code != http.StatusOK || err != nil || len(rows) != 2 {
+			body := w.Body.Bytes()
+			if tc.name == "module" {
+				var envelope struct {
+					Items json.RawMessage `json:"items"`
+				}
+				if err := json.Unmarshal(body, &envelope); err != nil {
+					t.Fatal(err)
+				}
+				body = envelope.Items
+			}
+			if err := json.Unmarshal(body, &rows); w.Code != http.StatusOK || err != nil || len(rows) != 2 {
 				t.Fatalf("stats response: %d %s", w.Code, w.Body)
 			}
 			_, hasPartial := rows[0]["partial"]
@@ -1271,8 +1281,8 @@ func TestFindServicePropagatesDockerErrors(t *testing.T) {
 		{"missing service returns 404", "missing", http.StatusNotFound},
 	} {
 		t.Run("update/"+tc.name, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodPost, "/api/modules/v1/services/"+tc.service+"/update", nil)
-			req.SetPathValue("name", tc.service)
+			req := httptest.NewRequest(http.MethodPost, "/internal/services/"+tc.service+"/redeploy", nil)
+			req.SetPathValue("id", tc.service)
 			rec := httptest.NewRecorder()
 			srv.apiUpdateService(rec, req, mod)
 			if rec.Code != tc.want {
@@ -1280,8 +1290,8 @@ func TestFindServicePropagatesDockerErrors(t *testing.T) {
 			}
 		})
 		t.Run("image/"+tc.name, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodPost, "/api/modules/v1/services/"+tc.service+"/image", strings.NewReader(`{"tag":"v2"}`))
-			req.SetPathValue("name", tc.service)
+			req := httptest.NewRequest(http.MethodPut, "/internal/services/"+tc.service+"/image", strings.NewReader(`{"tag":"v2"}`))
+			req.SetPathValue("id", tc.service)
 			rec := httptest.NewRecorder()
 			srv.apiSetServiceImage(rec, req, mod)
 			if rec.Code != tc.want {

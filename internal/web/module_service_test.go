@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/moby/moby/api/pkg/authconfig"
@@ -115,30 +116,45 @@ func TestTagIsOnlyATag(t *testing.T) {
 	}
 }
 
-func TestModuleNeedsServiceCreateToCreateOrMove(t *testing.T) {
+func TestRedeployDoesNotGrantCreateOrImageUpdate(t *testing.T) {
 	reg := modules.NewRegistry(nil, "secret", nil)
 	reg.Pin(modules.Module{Name: "m", Approved: []string{"service:redeploy"}, Manifest: modules.Manifest{Permissions: modules.Permissions{Required: []string{"service:redeploy"}}}})
 	_, base, _ := apiServerWith(t, func(s *Server) { s.Modules = reg })
 
-	for _, path := range []string{"/internal/services", "/internal/services/x/image"} {
-		req, _ := http.NewRequest("POST", base+path, strings.NewReader(`{}`))
+	for _, tc := range []struct {
+		method, path, token string
+		status              int
+		code                string
+	}{
+		{"GET", "/internal/self", "", 401, "unauthorized"},
+		{"GET", "/internal/services", "invalid", 401, "unauthorized"},
+		{"GET", "/internal/services", reg.Token("m"), 403, "permission_denied"},
+		{"POST", "/internal/services", reg.Token("m"), 403, "permission_denied"},
+		{"PUT", "/internal/services/x/image", reg.Token("m"), 403, "permission_denied"},
+	} {
+		req, _ := http.NewRequest(tc.method, base+tc.path, strings.NewReader(`{}`))
 		req.Header.Set("X-Panel-Module", "m")
-		req.Header.Set("X-Panel-Token", reg.Token("m"))
+		req.Header.Set("X-Panel-Token", tc.token)
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}
+		var result struct {
+			Error struct{ Code, Message string }
+		}
+		err = json.NewDecoder(resp.Body).Decode(&result)
 		resp.Body.Close()
-		if resp.StatusCode != http.StatusForbidden {
-			t.Errorf("%s without the right: %d", path, resp.StatusCode)
+		if err != nil || resp.StatusCode != tc.status || result.Error.Code != tc.code || result.Error.Message == "" {
+			t.Errorf("%s %s: %d %+v, %v", tc.method, tc.path, resp.StatusCode, result, err)
 		}
 	}
 }
 
-func TestModuleServicePullRegistry(t *testing.T) {
+func TestModuleServiceAPI(t *testing.T) {
 	const host = "registry.example.net:5000"
 	const other = "other.example.net"
-	const service = `{"ID":"shop","Spec":{"Name":"shop","Labels":{"panel.owner":"m"},"TaskTemplate":{"ContainerSpec":{"Image":"` + host + `/shop:1"}}}}`
+	const service = `{"ID":"stable-id","Spec":{"Name":"shop","Labels":{"panel.owner":"m"},"TaskTemplate":{"ContainerSpec":{"Image":"` + host + `/shop:1"}}}}`
+	var inspected atomic.Bool
 	daemon := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		path := strings.TrimPrefix(r.URL.Path, "/v1.51")
@@ -151,10 +167,23 @@ func TestModuleServicePullRegistry(t *testing.T) {
 			fmt.Fprint(w, "["+service+"]")
 		case path == "/tasks":
 			fmt.Fprint(w, "[]")
-		case path == "/services/shop":
+		case path == "/services/raced":
+			if inspected.Swap(true) {
+				fmt.Fprint(w, strings.Replace(service, `"Name":"shop"`, `"Name":"raced"`, 1))
+			} else {
+				fmt.Fprint(w, strings.Replace(service, "stable-id", "raced", 1))
+			}
+		case path == "/services/public-id":
+			fmt.Fprint(w, strings.NewReplacer("stable-id", "public-id", host, other).Replace(service))
+		case path == "/services/stale":
+			fmt.Fprint(w, strings.Replace(service, `"Name":"shop"`, `"Name":"stale"`, 1))
+		case path == "/services/foreign":
+			fmt.Fprint(w, strings.NewReplacer("stable-id", "foreign", `"panel.owner":"m"`, `"panel.owner":"other"`).Replace(service))
+		case path == "/services/shop", path == "/services/stable-id":
 			fmt.Fprint(w, service)
-		case strings.HasPrefix(path, "/distribution/"), path == "/services/create", path == "/services/shop/update":
+		case strings.HasPrefix(path, "/distribution/"), path == "/services/create", path == "/services/stable-id/update", path == "/services/public-id/update":
 			image := strings.TrimPrefix(path, "/distribution/")
+
 			if r.Method == http.MethodPost {
 				var spec struct {
 					TaskTemplate struct {
@@ -165,6 +194,7 @@ func TestModuleServicePullRegistry(t *testing.T) {
 					t.Error(err)
 				}
 				image = spec.TaskTemplate.ContainerSpec.Image
+
 			}
 			token := r.Header.Get("X-Registry-Auth")
 			if strings.HasPrefix(image, host+"/") {
@@ -175,7 +205,7 @@ func TestModuleServicePullRegistry(t *testing.T) {
 			} else if token != "" {
 				t.Errorf("%s: unexpected credentials for %s", path, image)
 			}
-			fmt.Fprint(w, `{"ID":"shop","Descriptor":{"digest":"sha256:`+strings.Repeat("a", 64)+`"}}`)
+			fmt.Fprint(w, `{"ID":"stable-id","Descriptor":{"digest":"sha256:`+strings.Repeat("a", 64)+`"}}`)
 		default:
 			t.Errorf("unexpected Docker request: %s %s", r.Method, r.URL.Path)
 			http.NotFound(w, r)
@@ -196,7 +226,7 @@ func TestModuleServicePullRegistry(t *testing.T) {
 		t.Fatal(err)
 	}
 	reg := modules.NewRegistry(nil, "secret", nil)
-	reg.Pin(modules.Module{Name: "m", PullRegistry: host, Approved: []string{"service:create", "service:image:update"}, Manifest: modules.Manifest{Permissions: modules.Permissions{Required: []string{"service:create", "service:image:update"}}}})
+	reg.Pin(modules.Module{Name: "m", PullRegistry: host, Approved: []string{"service:create", "service:image:update", "service:read", "service:redeploy"}, Manifest: modules.Manifest{Permissions: modules.Permissions{Required: []string{"service:create", "service:image:update", "service:read", "service:redeploy"}}}})
 	c, base, db := apiServerWith(t, func(s *Server) {
 		s.Docker, s.Modules, s.RegistryEncryption = dk, reg, encryption
 	})
@@ -206,14 +236,27 @@ func TestModuleServicePullRegistry(t *testing.T) {
 		}
 	}
 	for _, tc := range []struct {
-		path, body string
-		status     int
+		method, path, body string
+		status             int
 	}{
-		{"/internal/services", `{"name":"shop","image":"` + host + `/shop:1"}`, http.StatusCreated},
-		{"/internal/services", `{"name":"shop","image":"` + other + `/shop:1"}`, http.StatusCreated},
-		{"/internal/services/shop/image", `{"tag":"2"}`, http.StatusOK},
+		{"GET", "/internal/services", "", 200},
+		{"POST", "/internal/services/stale/redeploy", "", 404},
+		{"POST", "/internal/services/raced/redeploy", "", 404},
+		{"POST", "/internal/services/stable-id/update", "", 404},
+		{"POST", "/internal/services/stable-id/image", "", 404},
+		{"POST", "/internal/services", "{} {}", 400},
+		{"GET", "/internal/services/stable-id", "", 200},
+		{"GET", "/internal/services/shop", "", 404},
+		{"POST", "/internal/services/shop/redeploy", "", 404},
+		{"PUT", "/internal/services/shop/image", `{"tag":"2"}`, 404},
+		{"PUT", "/internal/services/foreign/image", `{"tag":"2"}`, 403},
+		{"PUT", "/internal/services/stable-id/image", `{"tag":"bad/tag"}`, 400},
+		{"POST", "/internal/services/public-id/redeploy", "", 200},
+		{"POST", "/internal/services", `{"name":"shop","image":"` + host + `/shop:1"}`, 201},
+		{"POST", "/internal/services", `{"name":"shop","image":"` + other + `/shop:1"}`, 201},
+		{"PUT", "/internal/services/stable-id/image", `{"tag":"2"}`, 200},
 	} {
-		req, err := http.NewRequest(http.MethodPost, base+tc.path, strings.NewReader(tc.body))
+		req, err := http.NewRequest(tc.method, base+tc.path, strings.NewReader(tc.body))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -223,9 +266,31 @@ func TestModuleServicePullRegistry(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		var result struct {
+			ID    string
+			Items []apiService
+			Error struct{ Code, Message string }
+		}
+		err = json.NewDecoder(resp.Body).Decode(&result)
 		resp.Body.Close()
-		if resp.StatusCode != tc.status {
-			t.Errorf("%s: got %d, want %d", tc.path, resp.StatusCode, tc.status)
+		if err != nil || resp.StatusCode != tc.status || resp.Header.Get("Content-Type") != "application/json" {
+			t.Errorf("%s %s: %d want %d, JSON error %v", tc.method, tc.path, resp.StatusCode, tc.status, err)
+			continue
+		}
+		if tc.status >= 400 {
+			if result.Error.Code == "" || result.Error.Message == "" {
+				t.Errorf("missing error for %s", tc.path)
+			}
+		} else if tc.method == "GET" && tc.path == "/internal/services" {
+			if len(result.Items) != 1 || result.Items[0].ID != "stable-id" {
+				t.Errorf("list: %+v", result)
+			}
+		} else if tc.path == "/internal/services/public-id/redeploy" {
+			if result.ID != "public-id" {
+				t.Errorf("redeployed %q", result.ID)
+			}
+		} else if result.ID != "stable-id" {
+			t.Errorf("%s missing service ID", tc.path)
 		}
 	}
 }

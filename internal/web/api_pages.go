@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"net/url"
 	"path"
@@ -166,12 +165,11 @@ func (s *Server) uiChanged(w http.ResponseWriter, r *http.Request, m modules.Mod
 	var in struct {
 		Path string `json:"path"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil {
-		http.Error(w, `send {"path": "/page"}`, http.StatusBadRequest)
+	if !moduleBody(w, r, 4<<10, &in) {
 		return
 	}
 	if _, ok := m.UIPage(in.Path); !ok {
-		http.Error(w, "not a ui page of "+m.Name, http.StatusNotFound)
+		writeAPIError(w, 404, "not_found", "Page not declared by this module")
 		return
 	}
 	s.Pages.Notify(m.Name, path.Clean("/"+in.Path))
