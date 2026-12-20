@@ -17,7 +17,7 @@ func TestParseDocument(t *testing.T) {
 		return strings.Repeat(`{"name":"s","points":[]},`, n-1) + `{"name":"s","points":[]}`
 	}
 
-	good, err := ParseDocument(strings.NewReader(`{"ui":1,"blocks":[
+	good, err := ParseDocument(strings.NewReader(`{"ui":2,"blocks":[
 		{"type":"text","text":"hi"},
 		{"type":"somethingnew","whatever":[1,2]},
 		{"type":"chart","series":[{"name":"cpu","points":[[1,2],[3,4]]}]}]}`))
@@ -28,20 +28,20 @@ func TestParseDocument(t *testing.T) {
 	if good.Blocks[1]["type"] != "somethingnew" {
 		t.Errorf("%+v", good.Blocks[1])
 	}
-	if empty, err := ParseDocument(strings.NewReader(`{"ui":1}`)); err != nil || empty.Blocks == nil {
+	if empty, err := ParseDocument(strings.NewReader(`{"ui":2}`)); err != nil || empty.Blocks == nil {
 		t.Errorf("no blocks is an empty page, not null: %+v, %v", empty, err)
 	}
 
 	for name, c := range map[string]struct{ body, want string }{
 		"not JSON":                 {`<html>`, "not valid"},
 		"no ui":                    {`{"blocks":[]}`, `no "ui"`},
-		"a newer ui":               {`{"ui":2,"blocks":[]}`, "ui 2"},
-		"a block that is a list":   {`{"ui":1,"blocks":[[]]}`, "not valid"},
-		"a block with no type":     {`{"ui":1,"blocks":[{"text":"x"}]}`, "no type"},
-		"too many blocks":          {`{"ui":1,"blocks":[` + strings.Repeat(`{"type":"text"},`, MaxBlocks) + `{"type":"text"}]}`, "blocks, at most"},
-		"too many series":          {fmt.Sprintf(`{"ui":1,"blocks":[{"type":"chart","series":[%s]}]}`, series(MaxSeries+1)), "series, at most"},
-		"too many points":          {fmt.Sprintf(`{"ui":1,"blocks":[{"type":"chart","series":[{"points":[%s]}]}]}`, points(MaxPoints+1)), "points, at most"},
-		"more than the size limit": {`{"ui":1,"blocks":[{"type":"text","text":"` + strings.Repeat("x", MaxDocumentBytes) + `"}]}`, "bytes"},
+		"a newer ui":               {`{"ui":3,"blocks":[]}`, "ui 3"},
+		"a block that is a list":   {`{"ui":2,"blocks":[[]]}`, "not valid"},
+		"a block with no type":     {`{"ui":2,"blocks":[{"text":"x"}]}`, "no type"},
+		"too many blocks":          {`{"ui":2,"blocks":[` + strings.Repeat(`{"type":"text"},`, MaxBlocks) + `{"type":"text"}]}`, "blocks, at most"},
+		"too many series":          {fmt.Sprintf(`{"ui":2,"blocks":[{"type":"chart","series":[%s]}]}`, series(MaxSeries+1)), "series, at most"},
+		"too many points":          {fmt.Sprintf(`{"ui":2,"blocks":[{"type":"chart","series":[{"points":[%s]}]}]}`, points(MaxPoints+1)), "points, at most"},
+		"more than the size limit": {`{"ui":2,"blocks":[{"type":"text","text":"` + strings.Repeat("x", MaxDocumentBytes) + `"}]}`, "bytes"},
 	} {
 		if _, err := ParseDocument(strings.NewReader(c.body)); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: error %v, want one containing %q", name, err, c.want)
@@ -70,7 +70,7 @@ func TestFetchPageSendsTheViewerSigned(t *testing.T) {
 	var gotPath, gotQuery string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got, gotPath, gotQuery = r.Header.Clone(), r.URL.Path, r.URL.RawQuery
-		w.Write([]byte(`{"ui":1,"blocks":[{"type":"text","text":"ok"}]}`))
+		w.Write([]byte(`{"ui":2,"blocks":[{"type":"text","text":"ok"}]}`))
 	}))
 	defer srv.Close()
 
@@ -139,5 +139,12 @@ func TestActionPath(t *testing.T) {
 		if accepted, got := ActionPath(p); got != ok || (got && accepted != p) {
 			t.Errorf("%q: %v, want %v", p, got, ok)
 		}
+	}
+}
+
+func TestPasswordValueNeverLeavesPanel(t *testing.T) {
+	doc, err := ParseDocument(strings.NewReader(`{"ui":2,"blocks":[{"type":"form","fields":[{"type":"password","value":"secret"}]}]}`))
+	if err != nil || strings.Contains(fmt.Sprint(doc), "secret") {
+		t.Fatal("password was not stripped", err)
 	}
 }

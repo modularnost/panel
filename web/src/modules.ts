@@ -52,8 +52,7 @@ export function serviceTabs(modules: Module[] | undefined, role: string | undefi
 // serviceContext is what a service tab is told about its service. A module
 // takes it as a convenience, not as proof: anybody can write that query.
 export function serviceContext(s: Service): string {
-  const q = new URLSearchParams({ service: s.name, id: s.id });
-  if (s.stack) q.set("stack", s.stack);
+  const q = new URLSearchParams({ name: s.name, id: s.id, stack: s.stack ?? "" });
   return `?${q}`;
 }
 

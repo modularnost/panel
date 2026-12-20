@@ -1971,3 +1971,18 @@ md-outlined-text-field.mono {
   gap: 12px;
   max-width: 420px;
 }
+
+.ui-form > div { width: 100%; }
+.ui-form label:has(> :is(input[type="number"], input[type="password"], textarea, select[multiple])) {
+  display: grid;
+  gap: 6px;
+}
+.ui-form :is(input[type="number"], input[type="password"], textarea, select[multiple]) {
+  font: inherit;
+  color: inherit;
+  background: var(--md-sys-color-surface);
+  border: 1px solid var(--md-sys-color-outline);
+  border-radius: 4px;
+  padding: 12px;
+  min-width: 0;
+}

@@ -1,16 +1,54 @@
 {
   "components": {
     "schemas": {
-      "ActionResult": {
+      "ActionNavigation": {
         "additionalProperties": false,
         "properties": {
-          "message": {
-            "description": "What the module said about it; may be empty",
+          "path": {
             "type": "string"
           }
         },
         "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "ActionResult": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ActionValidation"
+          },
+          "message": {
+            "type": "string"
+          },
+          "navigate": {
+            "$ref": "#/components/schemas/ActionNavigation"
+          },
+          "refresh": {
+            "type": "boolean"
+          }
+        },
+        "required": [
           "message"
+        ],
+        "type": "object"
+      },
+      "ActionValidation": {
+        "additionalProperties": false,
+        "properties": {
+          "fields": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fields"
         ],
         "type": "object"
       },
@@ -949,10 +987,8 @@
             "type": "string"
           },
           "values": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "description": "The fields of a form, or the fixed values of a button",
+            "additionalProperties": {},
+            "description": "Strings, booleans, numbers or arrays of strings",
             "type": "object"
           }
         },

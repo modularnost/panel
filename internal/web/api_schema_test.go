@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"modularnost/internal/modules"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -185,6 +186,8 @@ func TestSchemasMatchResponseTypes(t *testing.T) {
 		"PublishedPort":         apiPublishedPort{},
 		"PageChanged":           apiPageChanged{},
 		"ModuleAction":          apiModuleAction{},
+		"ActionNavigation":      modules.ActionNavigation{},
+		"ActionValidation":      modules.ActionValidation{},
 		"ActionResult":          apiActionResult{},
 		"Problem":               apiProblem{},
 		"ProblemBody":           problemBody{},
