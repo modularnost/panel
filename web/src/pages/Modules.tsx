@@ -54,8 +54,8 @@ export function InstalledModules() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["modules"] }),
   });
   const changePermissions = useMutation({
-    mutationFn: ({ name, approve }: { name: string; approve: boolean }) =>
-      approve ? call(api.approveModulePermissions(name, {})) : call(api.revokeModulePermissions(name)),
+    mutationFn: ({ name, permissions }: { name: string; permissions?: string[] }) =>
+      permissions ? call(api.approveModulePermissions(name, { permissions })) : call(api.revokeModulePermissions(name)),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["modules"] }),
   });
 
@@ -93,7 +93,7 @@ export function InstalledModules() {
                 {!m.ok && <p className={m.state === "starting" ? "muted" : "error"}>{issue}</p>}
                 {summary ? <p>{summary}</p> : serviceTabs && <p>Service tabs: {serviceTabs}</p>}
                 {m.pending_permissions.length > 0 && (
-                  <p>Permissions waiting for approval: {m.pending_permissions.map(permissionDescription).join(", ")}</p>
+                  <p>Required permissions awaiting approval: {m.pending_permissions.map(permissionDescription).join(", ")}</p>
                 )}
                 {m.approved_permissions.length > 0 && (
                   <p>Approved permissions: {m.approved_permissions.map(permissionDescription).join(", ")}</p>
@@ -119,17 +119,33 @@ export function InstalledModules() {
                   <footer className="module-actions">
                     {nav && <LinkButton to={modulePath(m.name, nav.path)}>Open {nav.title}</LinkButton>}
                     {!m.ok && <LinkButton variant="tonal" to={`${service}/logs`}>View service logs</LinkButton>}
-                    {admin && !m.catalog_managed && m.pending_permissions.length > 0 && (
-                      <Button
-                        variant="tonal"
-                        aria-label={`Approve permissions for ${title}`}
-                        disabled={changePermissions.isPending}
-                        onClick={() => changePermissions.mutate({ name: m.name, approve: true })}
+                    {admin && m.ok && (m.pending_permissions.length > 0 || m.optional_permissions.length > 0) && (
+                      <form
+                        key={JSON.stringify([m.required_permissions, m.optional_permissions, m.approved_permissions])}
+                        onSubmit={event => {
+                          event.preventDefault();
+                          const selected = new FormData(event.currentTarget).getAll("optional").map(String);
+                          changePermissions.mutate({ name: m.name, permissions: [...m.required_permissions, ...selected] });
+                        }}
                       >
-                        Approve
-                      </Button>
+                        {m.optional_permissions.length > 0 && (
+                          <fieldset disabled={changePermissions.isPending}>
+                            <legend>Optional permissions</legend>
+                            {m.optional_permissions.map(permission => (
+                              <label key={permission}>
+                                <input type="checkbox" name="optional" value={permission}
+                                  defaultChecked={m.approved_permissions.includes(permission)} />
+                                {permissionDescription(permission)}
+                              </label>
+                            ))}
+                          </fieldset>
+                        )}
+                        <Button type="submit" variant="tonal" disabled={changePermissions.isPending}>
+                          {m.pending_permissions.length ? "Approve permissions" : "Save permissions"}
+                        </Button>
+                      </form>
                     )}
-                    {admin && !m.catalog_managed && m.approved_permissions.length > 0 && (
+                    {admin && m.approved_permissions.length > 0 && (
                       <Button
                         variant="text"
                         aria-label={`Revoke permissions for ${title}`}
@@ -140,7 +156,7 @@ export function InstalledModules() {
                             message: "The module will lose access to its approved permissions.",
                             action: "Revoke",
                             danger: true,
-                          })) changePermissions.mutate({ name: m.name, approve: false });
+                          })) changePermissions.mutate({ name: m.name });
                         }}
                       >
                         Revoke

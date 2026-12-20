@@ -102,6 +102,13 @@ func (m *Manifest) validate() error {
 	case strings.TrimSpace(m.Version) == "":
 		return fmt.Errorf("manifest requires a version")
 	}
+	seen := map[string]bool{}
+	for _, perm := range m.Permissions.All() {
+		if !catalogPerm.MatchString(perm) || seen[perm] {
+			return fmt.Errorf("invalid or duplicate permission %q", perm)
+		}
+		seen[perm] = true
+	}
 	known := m.Contributions[:0]
 	roles := make(map[string]string)
 	for i, c := range m.Contributions {
@@ -187,7 +194,8 @@ type Module struct {
 	Requested    []string
 	Approved     []string
 	Pending      []string
-	effective    []string
+	Granted      []string
+	Denied       []string
 	State        string
 	Err          string // why it is not ready
 	LabelError   string
@@ -212,7 +220,7 @@ func classify(running, desired uint64, failure string, fetch error) (state, msg 
 }
 
 func (m Module) Has(perm string) bool {
-	return slices.Contains(m.effective, perm)
+	return slices.Contains(m.Granted, perm)
 }
 
 func (m Module) CatalogManaged() bool {
@@ -418,27 +426,38 @@ func (r *Registry) discoverServices(ctx context.Context, svcs []docker.Service) 
 	return mods, nil
 }
 
+// A catalog override only applies to this installation and approved image.
+func (m Module) ApprovalKey() string {
+	if m.approval != nil {
+		return "catalog:" + m.serviceID + ":" + m.Name + ":" + m.approval.Image
+	}
+	return strings.ToLower(m.Name)
+}
+
 func (r *Registry) loadPermissions(ctx context.Context, m *Module) {
-	m.Requested = slices.Compact(slices.Sorted(slices.Values(m.Manifest.Permissions.All())))
-	switch {
-	case m.approval != nil:
-		if m.OK() {
-			m.Approved = slices.Compact(slices.Sorted(slices.Values(m.approval.Permissions)))
-		}
-	case r.approvals != nil:
-		approved, err := r.approvals.GetModuleApproval(ctx, strings.ToLower(m.Name))
+	p := m.Manifest.Permissions
+	m.Requested = slices.Compact(slices.Sorted(slices.Values(p.All())))
+	m.Granted, m.Pending, m.Denied = nil, nil, nil
+	if r.approvals != nil {
+		approved, err := r.approvals.GetModuleApproval(ctx, m.ApprovalKey())
 		if err != nil {
 			log.Printf("module %s: %v", m.Name, err)
-			approved = nil
+			approved = []string{}
 		}
 		m.Approved = approved
 	}
-	m.effective, m.Pending = nil, nil
+	// No override means the install approval covers required permissions only.
+	if m.approval != nil && m.Approved == nil && m.OK() {
+		m.Approved = slices.Sorted(slices.Values(p.Required))
+	}
 	for _, perm := range m.Requested {
-		if slices.Contains(m.Approved, perm) {
-			m.effective = append(m.effective, perm)
-		} else {
+		switch {
+		case slices.Contains(m.Approved, perm) && (m.approval == nil || slices.Contains(m.approval.Permissions, perm)):
+			m.Granted = append(m.Granted, perm)
+		case slices.Contains(p.Required, perm):
 			m.Pending = append(m.Pending, perm)
+		default:
+			m.Denied = append(m.Denied, perm)
 		}
 	}
 }

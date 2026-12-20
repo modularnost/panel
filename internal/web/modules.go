@@ -43,6 +43,18 @@ func (s *Server) moduleAuth(perm string, next func(http.ResponseWriter, *http.Re
 	}
 }
 
+func (s *Server) apiModuleSelf(w http.ResponseWriter, _ *http.Request, m modules.Module) {
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, map[string]any{
+		"id": m.Name, "contract": modules.ContractVersion,
+		"permissions": map[string][]string{
+			"granted": append([]string{}, m.Granted...),
+			"pending": append([]string{}, m.Pending...),
+			"denied":  append([]string{}, m.Denied...),
+		},
+	})
+}
+
 func writeJSON(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(v)

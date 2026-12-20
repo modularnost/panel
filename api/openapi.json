@@ -16,6 +16,18 @@
       },
       "ApproveModulePermissions": {
         "additionalProperties": false,
+        "properties": {
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "permissions"
+        ],
         "type": "object"
       },
       "AuditEvent": {
@@ -841,7 +853,7 @@
             "type": "array"
           },
           "catalog_managed": {
-            "description": "Whether the catalog controls approvals",
+            "description": "Whether installed from the catalog",
             "type": "boolean"
           },
           "contributions": {
@@ -859,6 +871,12 @@
           },
           "ok": {
             "type": "boolean"
+          },
+          "optional_permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "pending_permissions": {
             "items": {
@@ -878,6 +896,12 @@
             },
             "type": "array"
           },
+          "required_permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "service": {
             "type": "string"
           },
@@ -885,6 +909,7 @@
             "description": "starting: not all replicas run yet; failed: Swarm rejects or fails its tasks, error holds the reason; error: it runs but serves no manifest",
             "enum": [
               "ready",
+              "pending",
               "starting",
               "failed",
               "error"
@@ -906,6 +931,8 @@
           "requested_permissions",
           "approved_permissions",
           "pending_permissions",
+          "required_permissions",
+          "optional_permissions",
           "catalog_managed"
         ],
         "type": "object"
@@ -4345,7 +4372,7 @@
             "bearer": []
           }
         ],
-        "summary": "Revoke the approved permissions of a non-catalog module"
+        "summary": "Revoke all module permissions"
       },
       "put": {
         "description": "Requires the admin role.",
@@ -4443,7 +4470,7 @@
             "bearer": []
           }
         ],
-        "summary": "Approve the currently requested permissions of a non-catalog module"
+        "summary": "Grant all required and selected optional module permissions"
       }
     },
     "/api/v1/network-nodes": {

@@ -97,11 +97,12 @@ func (s *Server) Routes() http.Handler {
 	mux := http.NewServeMux()
 	// Webhooks and modules authenticate themselves; roles do not apply.
 	mux.HandleFunc(http.MethodPost+" "+hookRoute, s.hook)
+	mux.HandleFunc("GET /internal/self", s.moduleAuth("", s.apiModuleSelf))
 	mux.HandleFunc("GET /internal/services", s.moduleAuth("service:read", s.apiServices))
 	mux.HandleFunc("GET /internal/stats", s.moduleAuth("stats:read", s.apiStats))
-	mux.HandleFunc("POST /internal/services/{name}/update", s.moduleAuth("service:update", s.apiUpdateService))
+	mux.HandleFunc("POST /internal/services/{name}/update", s.moduleAuth("service:redeploy", s.apiUpdateService))
 	mux.HandleFunc("POST /internal/services", s.moduleAuth("service:create", s.apiCreateService))
-	mux.HandleFunc("POST /internal/services/{name}/image", s.moduleAuth("service:create", s.apiSetServiceImage))
+	mux.HandleFunc("POST /internal/services/{name}/image", s.moduleAuth("service:image:update", s.apiSetServiceImage))
 	// The node firewalls ask for their rules and say what they applied.
 	mux.HandleFunc("GET /internal/firewall", s.firewallSpec)
 	mux.HandleFunc("POST /internal/firewall/applied", s.firewallApplied)

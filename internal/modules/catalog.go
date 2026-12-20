@@ -222,7 +222,7 @@ var (
 	catalogImage       = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]*(?::[0-9]+)?/(?:[a-z0-9]+(?:[._-]+[a-z0-9]+)*/)*[a-z0-9]+(?:[._-]+[a-z0-9]+)*@sha256:[a-f0-9]{64}$`)
 	catalogMount       = regexp.MustCompile(`^/[A-Za-z0-9_][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_][A-Za-z0-9_.-]*)*$`)
 	catalogShot        = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*\.(png|jpg|jpeg|webp)$`)
-	catalogPerm        = regexp.MustCompile(`^[a-z][a-z0-9_-]*:[a-z][a-z0-9_-]*$`)
+	catalogPerm        = regexp.MustCompile(`^[a-z][a-z0-9_-]*(:[a-z][a-z0-9_-]*)+$`)
 	catalogInstallKind = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
 )
 

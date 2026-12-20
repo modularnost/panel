@@ -8,6 +8,8 @@ const mod = (name: string, ok: boolean, contributions: Module["contributions"]):
   contributions,
   permissions: [],
   requested_permissions: [],
+  required_permissions: [],
+  optional_permissions: [],
   approved_permissions: [],
   pending_permissions: [],
   catalog_managed: false,
