@@ -48,7 +48,7 @@ func toAPIModules(in []modules.Module) []apiModule {
 		mod := apiModule{
 			Name: m.Name, Version: m.Version, Service: m.Service, OK: m.OK(), State: state,
 			Contributions:  []apiContribution{},
-			Permissions:    append([]string{}, m.Manifest.Permissions...),
+			Permissions:    append([]string{}, m.Manifest.Permissions.All()...),
 			Requested:      append([]string{}, m.Requested...),
 			Approved:       append([]string{}, m.Approved...),
 			Pending:        append([]string{}, m.Pending...),

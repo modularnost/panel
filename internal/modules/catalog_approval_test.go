@@ -10,7 +10,11 @@ func TestCatalogApprovalBindsManifestAndToken(t *testing.T) {
 	entry := entries[0]
 	module := Module{
 		Name: entry.ID, serviceID: "service-one",
-		Manifest: Manifest{Contract: ContractVersion, Name: entry.ID, Version: entry.Install.Version, Permissions: []string{"stats:read"}},
+		Manifest: Manifest{Contract: ContractVersion, Name: "Metrics display", Version: entry.Install.Version, Permissions: Permissions{Required: []string{"stats:read"}}},
+	}
+	other := Module{Name: "other"}
+	if err := other.loadApproval(entry.ApprovalLabel(), entry.Install.Image); err == nil {
+		t.Fatal("accepted approval for a different module ID")
 	}
 	if err := module.loadApproval(entry.ApprovalLabel(), "different-image"); err == nil {
 		t.Fatal("accepted a different image")
@@ -42,7 +46,7 @@ func TestCatalogApprovalBindsManifestAndToken(t *testing.T) {
 		t.Fatal("accepted a removed service's token")
 	}
 
-	module.Manifest.Permissions = []string{"stats:read", "service:create"}
+	module.Manifest.Permissions.Required = []string{"stats:read", "service:create"}
 	if err := module.verifyApprovedManifest(); err == nil {
 		t.Fatal("accepted extra manifest permissions")
 	}

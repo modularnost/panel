@@ -14,13 +14,14 @@ import (
 const LabelCatalogApproval = "panel.module.catalog"
 
 type catalogApproval struct {
+	ID          string   `json:"id"`
 	Image       string   `json:"image"`
 	Version     string   `json:"version"`
 	Permissions []string `json:"permissions"`
 }
 
 func (e CatalogEntry) ApprovalLabel() string {
-	body, _ := json.Marshal(catalogApproval{e.Install.Image, e.Install.Version, e.Permissions})
+	body, _ := json.Marshal(catalogApproval{ID: e.ID, Image: e.Install.Image, Version: e.Install.Version, Permissions: e.Permissions})
 	return string(body)
 }
 
@@ -29,6 +30,9 @@ func (m *Module) loadApproval(raw, image string) error {
 	if err := json.Unmarshal([]byte(raw), &approval); err != nil || approval.Permissions == nil ||
 		!catalogVersion.MatchString(approval.Version) || !catalogImage.MatchString(approval.Image) {
 		return errors.New("invalid catalog approval")
+	}
+	if approval.ID != m.Name {
+		return errors.New("module ID differs from the approved catalog entry")
 	}
 	if image != approval.Image {
 		return errors.New("running image differs from the approved catalog image")
@@ -42,10 +46,10 @@ func (m Module) verifyApprovedManifest() error {
 	if a == nil {
 		return nil
 	}
-	if m.Manifest.Name != m.Name || m.Manifest.Version != a.Version {
-		return errors.New("manifest name or version differs from the catalog")
+	if m.Manifest.Version != a.Version {
+		return errors.New("manifest version differs from the catalog")
 	}
-	if !slices.Equal(slices.Sorted(slices.Values(m.Manifest.Permissions)), slices.Sorted(slices.Values(a.Permissions))) {
+	if !slices.Equal(slices.Sorted(slices.Values(m.Manifest.Permissions.All())), slices.Sorted(slices.Values(a.Permissions))) {
 		return errors.New("manifest permissions differ from the catalog")
 	}
 	return nil

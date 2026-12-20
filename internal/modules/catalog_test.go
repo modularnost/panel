@@ -14,7 +14,7 @@ import (
 
 const catalogFixture = `{"schema_version":1,"modules":[{
 	"id":"metrics","title":"Metrics","summary":"Historical metrics","maintainer":"Modularnost",
-	"source_url":"https://example.org/metrics","requires":{"contract":3,"min_panel_version":"0.7.0"},
+	"source_url":"https://example.org/metrics","requires":{"contract":4,"min_panel_version":"0.7.0"},
 	"permissions":["stats:read"],"install":{"kind":"swarm_service","version":"0.4.0",
 	"image":"ghcr.io/modularnost/metrics-module@sha256:5ad2ee64fa1c76ac720162f914d16e595b23053ede126d39ac2e27c21a189c61",
 	"data_volume":{"mount_path":"/data"}}
@@ -27,8 +27,8 @@ func TestCatalogValidation(t *testing.T) {
 		{`"title":"Metrics"`, `"title":" "`},
 		{`"summary":"Historical metrics"`, `"summary":" "`},
 		{`"maintainer":"Modularnost"`, `"maintainer":" "`},
-		{`"requires":{"contract":3`, `"docs_url":"http://example.org/docs","requires":{"contract":3`},
-		{`"contract":3`, `"contract":0`},
+		{`"requires":{"contract":4`, `"docs_url":"http://example.org/docs","requires":{"contract":4`},
+		{`"contract":4`, `"contract":0`},
 		{`"min_panel_version":"0.7.0"`, `"min_panel_version":"v0.7.0"`},
 		{`"/data"`, `"/data/../other"`},
 		{`"0.4.0"`, `"0.4"`},
@@ -102,7 +102,7 @@ func TestCatalogManualInstall(t *testing.T) {
 func TestCatalogSkipsUnsupportedInstallKinds(t *testing.T) {
 	const builder = `{
 		"id":"builder","title":"Builder","summary":"Builds and deploys apps","maintainer":"Modularnost",
-		"source_url":"https://example.org/builder","requires":{"contract":3},
+		"source_url":"https://example.org/builder","requires":{"contract":4},
 		"permissions":["service:create"],"install":{"kind":"future_stack","bundle":{"version":1}}
 	}`
 	body := strings.TrimSuffix(catalogFixture, "]}") + "," + builder + "]}"
@@ -121,7 +121,7 @@ func TestCatalogSkipsUnsupportedInstallKinds(t *testing.T) {
 func TestCatalogSwarmStack(t *testing.T) {
 	const entry = `{"schema_version":1,"modules":[{
 		"id":"builder","title":"Builder","summary":"Builds and deploys apps","maintainer":"Modularnost",
-		"source_url":"https://github.com/modularnost/builder_module","requires":{"contract":3},
+		"source_url":"https://github.com/modularnost/builder_module","requires":{"contract":4},
 		"permissions":["service:read","service:create"],"install":{"kind":"swarm_stack","version":"0.1.0",
 		"image":"ghcr.io/modularnost/builder-module@sha256:5ad2ee64fa1c76ac720162f914d16e595b23053ede126d39ac2e27c21a189c61"}
 	}]}`

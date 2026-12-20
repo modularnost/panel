@@ -34,7 +34,7 @@ func TestModulePermissionApproval(t *testing.T) {
 	requested := []string{"service:create", "service:read"}
 	reg := modules.NewRegistry(nil, "secret", db)
 	reg.Pin(modules.Module{Name: "builder", Manifest: modules.Manifest{
-		Permissions:   requested,
+		Permissions:   modules.Permissions{Required: requested},
 		Contributions: []modules.Contribution{{Slot: modules.SlotNav, Title: "Build", Path: "/", Role: store.RoleViewer}},
 	}})
 	s := &Server{DB: db, Modules: reg}

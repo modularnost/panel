@@ -193,7 +193,7 @@ func TestServicesWithLabelScopesTaskReads(t *testing.T) {
 				case "/_ping":
 					w.Header().Set("API-Version", "1.40")
 				case "/v1.40/services":
-					if !filters["label"]["panel.module=true"] {
+					if !filters["label"]["panel.module"] {
 						t.Errorf("unexpected service filters: %v", filters)
 					}
 					if tc.svcCount == 0 {
@@ -226,7 +226,7 @@ func TestServicesWithLabelScopesTaskReads(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer c.Close()
-			services, err := c.ServicesWithLabel(t.Context(), "panel.module", "true")
+			services, err := c.ServicesWithLabel(t.Context(), "panel.module")
 			if err != nil || len(services) != tc.svcCount || taskReads.Load() != tc.taskReads {
 				t.Fatalf("services = %+v, err = %v, task reads = %d", services, err, taskReads.Load())
 			}

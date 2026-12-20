@@ -74,8 +74,8 @@ func (c *Client) Services(ctx context.Context) ([]Service, error) {
 	return c.listServices(ctx, nil)
 }
 
-func (c *Client) ServicesWithLabel(ctx context.Context, key, value string) ([]Service, error) {
-	return c.listServices(ctx, make(client.Filters).Add("label", key+"="+value))
+func (c *Client) ServicesWithLabel(ctx context.Context, key string) ([]Service, error) {
+	return c.listServices(ctx, make(client.Filters).Add("label", key))
 }
 
 func (c *Client) listServices(ctx context.Context, filters client.Filters) ([]Service, error) {

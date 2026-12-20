@@ -2,9 +2,7 @@
 //
 // A module is a separate service in Swarm, marked with labels:
 //
-//	panel.module=true
-//	panel.module.name=<name>
-//	panel.module.version=<semver>
+//	panel.module=<id>
 //	panel.module.port=<port>   (optional, defaults to 8080)
 //
 // The core talks to it over HTTP inside the overlay network; a module has no
@@ -22,6 +20,7 @@ import (
 	"log"
 	"net/http"
 	"path"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -34,15 +33,29 @@ import (
 )
 
 const (
-	LabelEnabled      = "panel.module"
-	LabelName         = "panel.module.name"
-	LabelVersion      = "panel.module.version"
+	LabelID           = "panel.module"
 	LabelPort         = "panel.module.port"
 	LabelPullRegistry = "panel.module.pull-registry"
 )
 
 // ContractVersion is the manifest format this core understands.
-const ContractVersion = 3
+const ContractVersion = 4
+
+var moduleID = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
+
+func ValidID(id string) bool { return moduleID.MatchString(id) }
+
+func ValidPort(port string) bool {
+	_, err := strconv.ParseUint(port, 10, 16)
+	return err == nil && port[0] != '0'
+}
+
+type Permissions struct {
+	Required []string `json:"required"`
+	Optional []string `json:"optional"`
+}
+
+func (p Permissions) All() []string { return slices.Concat(p.Required, p.Optional) }
 
 // The places a module may put something in. A slot the core does not know is
 // ignored, so a newer module does not break an older core.
@@ -57,8 +70,8 @@ type Manifest struct {
 	Name          string         `json:"name"`
 	Version       string         `json:"version"`
 	Contributions []Contribution `json:"contributions"`
-	// Permissions is what the module may ask the core for, e.g. "service:read".
-	Permissions []string `json:"permissions"`
+	Description   string         `json:"description,omitempty"`
+	Permissions   Permissions    `json:"permissions"`
 }
 
 // Contribution is one thing a module adds to the panel.
@@ -84,6 +97,10 @@ func (m *Manifest) validate() error {
 		return fmt.Errorf(`the manifest has no "contract": %d, see docs/modules.md`, ContractVersion)
 	case m.Contract != ContractVersion:
 		return fmt.Errorf("the manifest is contract %d, this panel understands %d", m.Contract, ContractVersion)
+	case strings.TrimSpace(m.Name) == "":
+		return fmt.Errorf("manifest requires a display name")
+	case strings.TrimSpace(m.Version) == "":
+		return fmt.Errorf("manifest requires a version")
 	}
 	known := m.Contributions[:0]
 	roles := make(map[string]string)
@@ -326,7 +343,7 @@ func (r *Registry) discover(ctx context.Context, pinned []Module) ([]Module, err
 		}
 		return mods, nil
 	}
-	svcs, err := r.dk.ServicesWithLabel(ctx, LabelEnabled, "true")
+	svcs, err := r.dk.ServicesWithLabel(ctx, LabelID)
 	if err != nil {
 		return nil, err
 	}
@@ -336,24 +353,17 @@ func (r *Registry) discover(ctx context.Context, pinned []Module) ([]Module, err
 func (r *Registry) discoverServices(ctx context.Context, svcs []docker.Service) ([]Module, error) {
 	names := make(map[string]int)
 	for _, sv := range svcs {
-		if sv.Labels[LabelEnabled] == "true" {
-			name := sv.Labels[LabelName]
-			if name == "" {
-				name = sv.Name
-			}
-			names[strings.ToLower(name)]++
+		if id, ok := sv.Labels[LabelID]; ok {
+			names[id]++
 		}
 	}
 	mods := make([]Module, 0, len(svcs))
 	var wg sync.WaitGroup
 	slots := make(chan struct{}, maxManifestRequests)
 	for _, sv := range svcs {
-		if sv.Labels[LabelEnabled] != "true" {
+		name, ok := sv.Labels[LabelID]
+		if !ok {
 			continue
-		}
-		name := sv.Labels[LabelName]
-		if name == "" {
-			name = sv.Name
 		}
 		port := sv.Labels[LabelPort]
 		if port == "" {
@@ -361,20 +371,23 @@ func (r *Registry) discoverServices(ctx context.Context, svcs []docker.Service) 
 		}
 		m := Module{
 			Name:         name,
-			Version:      sv.Labels[LabelVersion],
 			Service:      sv.Name,
 			PullRegistry: sv.Labels[LabelPullRegistry],
 			serviceID:    sv.ID,
 		}
-		if _, err := strconv.ParseUint(port, 10, 16); err != nil || port[0] == '0' {
+		if !ValidID(name) {
+			m.LabelError = LabelID + " must match " + moduleID.String()
+		} else if !ValidPort(port) {
 			m.LabelError = LabelPort + " must be a decimal port in the range 1–65535 without leading zeros"
+		}
+		if m.LabelError != "" {
 			m.State, m.Err = StateError, m.LabelError
 			mods = append(mods, m)
 			continue
 		}
 		m.BaseURL = "http://" + sv.Name + ":" + port
-		if names[strings.ToLower(name)] > 1 {
-			m.State, m.Err = StateError, "multiple services use this module name"
+		if names[name] > 1 {
+			m.State, m.Err = StateError, "multiple services use this module ID"
 			mods = append(mods, m)
 			continue
 		}
@@ -406,7 +419,7 @@ func (r *Registry) discoverServices(ctx context.Context, svcs []docker.Service) 
 }
 
 func (r *Registry) loadPermissions(ctx context.Context, m *Module) {
-	m.Requested = slices.Compact(slices.Sorted(slices.Values(m.Manifest.Permissions)))
+	m.Requested = slices.Compact(slices.Sorted(slices.Values(m.Manifest.Permissions.All())))
 	switch {
 	case m.approval != nil:
 		if m.OK() {
@@ -443,10 +456,7 @@ func (r *Registry) loadManifest(ctx context.Context, m *Module, sv docker.Servic
 		}
 	} else {
 		m.State = StateReady
-		if m.Version == "" {
-			// The version label is optional; the manifest always has one.
-			m.Version = m.Manifest.Version
-		}
+		m.Version = m.Manifest.Version
 	}
 }
 

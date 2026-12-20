@@ -85,7 +85,7 @@ func TestModuleStatsHintsOnlyItsWatchedPagesOnRequest(t *testing.T) {
 	}
 	defer dk.Close()
 	reg := modules.NewRegistry(nil, "secret", nil)
-	reg.Pin(modules.Module{Name: "m", Approved: []string{"stats:read"}, Manifest: modules.Manifest{Permissions: []string{"stats:read"}}})
+	reg.Pin(modules.Module{Name: "m", Approved: []string{"stats:read"}, Manifest: modules.Manifest{Permissions: modules.Permissions{Required: []string{"stats:read"}}}})
 	s := &Server{Modules: reg, Metrics: agent.NewCollector("", "", "", dk)}
 	handler := s.Routes()
 	_, stopOther := s.Pages.Subscribe("other", "/other")

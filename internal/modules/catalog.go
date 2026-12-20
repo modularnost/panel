@@ -22,7 +22,6 @@ import (
 
 	"github.com/distribution/reference"
 
-	"modularnost/internal/docker"
 	"modularnost/internal/store"
 )
 
@@ -264,7 +263,7 @@ func (e CatalogEntry) valid() bool {
 }
 
 func (e CatalogEntry) validMetadata() bool {
-	return docker.ValidName(e.ID) && strings.TrimSpace(e.Title) != "" && strings.TrimSpace(e.Summary) != "" &&
+	return ValidID(e.ID) && strings.TrimSpace(e.Title) != "" && strings.TrimSpace(e.Summary) != "" &&
 		strings.TrimSpace(e.Maintainer) != "" && catalogHTTPS(e.SourceURL) && (e.DocsURL == "" || catalogHTTPS(e.DocsURL)) &&
 		e.Requires.Contract >= 1 && (e.Requires.MinPanelVersion == "" || catalogVersion.MatchString(e.Requires.MinPanelVersion))
 }

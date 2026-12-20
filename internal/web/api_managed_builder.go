@@ -81,7 +81,7 @@ func (s *Server) existingManagedBuilder(ctx context.Context, entry modules.Catal
 		return "", backendProblem(http.StatusBadGateway, "docker_error", err)
 	}
 	for _, service := range services {
-		if service.Stack != stack && service.Name != name && !strings.EqualFold(service.Labels[modules.LabelName], entry.ID) {
+		if service.Stack != stack && service.Name != name && !strings.EqualFold(service.Labels[modules.LabelID], entry.ID) {
 			continue
 		}
 		if service.Name == name && service.Labels[modules.LabelCatalogApproval] == entry.ApprovalLabel() &&
@@ -155,7 +155,7 @@ func (s *Server) deployManagedBuilder(ctx context.Context, in *managedBuilderIns
 		Mounts: []mount.Mount{{Type: mount.TypeVolume, Source: data, Target: "/data"}},
 		Labels: map[string]string{
 			"com.docker.stack.namespace": stack, catalogStackLabel: stack, builderInstallAttemptLabel: attempt,
-			modules.LabelEnabled: "true", modules.LabelName: entry.ID, modules.LabelVersion: entry.Install.Version,
+			modules.LabelID:   entry.ID,
 			modules.LabelPort: "8080", modules.LabelCatalogApproval: entry.ApprovalLabel(), modules.LabelPullRegistry: plan.Endpoint,
 		},
 	})

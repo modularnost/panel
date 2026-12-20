@@ -477,7 +477,7 @@ func TestStatsEndpointsKeepPartialMarker(t *testing.T) {
 		t.Fatal(err)
 	}
 	reg := modules.NewRegistry(nil, "secret", nil)
-	reg.Pin(modules.Module{Name: "m", Approved: []string{"stats:read"}, Manifest: modules.Manifest{Permissions: []string{"stats:read"}}})
+	reg.Pin(modules.Module{Name: "m", Approved: []string{"stats:read"}, Manifest: modules.Manifest{Permissions: modules.Permissions{Required: []string{"stats:read"}}}})
 	const discoveryError = "agent discovery failed: DNS unavailable"
 	s := &Server{DB: db, Modules: reg, Metrics: statsAgentStub{stats: func(_ context.Context, service string) ([]docker.TaskStats, error) {
 		return []docker.TaskStats{
@@ -561,7 +561,7 @@ func TestToAPIModules(t *testing.T) {
 	got := toAPIModules([]modules.Module{
 		{Name: "metrics", Version: "0.1.0", Service: "metrics_module", Manifest: modules.Manifest{
 			Contributions: []modules.Contribution{{Slot: modules.SlotNav, Title: "Metrics", Path: "/", Role: "viewer"}},
-			Permissions:   []string{"stats:read"},
+			Permissions:   modules.Permissions{Required: []string{"stats:read"}},
 		}},
 		{Name: "broken", Err: "connection refused"},
 	})

@@ -271,14 +271,14 @@ var envRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
 // validate refuses what would end up in a label, a service name or the
 // environment of a new service.
 func (m moduleInstall) validate() error {
-	if !docker.ValidName(m.Name) {
-		return errors.New("name: letters, digits, dot, dash and underscore only")
+	if !modules.ValidID(m.Name) {
+		return errors.New("name: start with a lowercase letter and use up to 63 lowercase letters, digits or hyphens")
 	}
 	if strings.TrimSpace(m.Image) == "" {
 		return errors.New("image is required")
 	}
 	if m.Port != "" {
-		if n, err := strconv.Atoi(m.Port); err != nil || n < 1 || n > 65535 {
+		if !modules.ValidPort(m.Port) {
 			return errors.New("port: a number from 1 to 65535")
 		}
 	}
@@ -322,8 +322,7 @@ func (s *Server) deployModule(ctx context.Context, m moduleInstall, registryHost
 		return "", err
 	}
 	for _, service := range services {
-		if service.Labels[modules.LabelEnabled] == "true" &&
-			strings.EqualFold(cmp.Or(service.Labels[modules.LabelName], service.Name), m.Name) {
+		if service.Labels[modules.LabelID] == m.Name {
 			return "", errModuleExists
 		}
 	}
@@ -336,9 +335,8 @@ func (s *Server) deployModule(ctx context.Context, m moduleInstall, registryHost
 		env = append(env, "PANEL_CORE_URL=http://"+net.JoinHostPort(self.Service, corePort(s.Addr)))
 	}
 	labels := map[string]string{
-		modules.LabelEnabled: "true",
-		modules.LabelName:    m.Name,
-		modules.LabelPort:    cmp.Or(m.Port, "8080"),
+		modules.LabelID:   m.Name,
+		modules.LabelPort: cmp.Or(m.Port, "8080"),
 	}
 	if registryHost != "" {
 		labels[registryLabel] = registryHost
@@ -357,7 +355,6 @@ func (s *Server) deployModule(ctx context.Context, m moduleInstall, registryHost
 		RegistryAuth: auth,
 	}
 	if entry != nil {
-		labels[modules.LabelVersion] = entry.Install.Version
 		labels[modules.LabelCatalogApproval] = entry.ApprovalLabel()
 		if volume := entry.Install.DataVolume; volume != nil {
 			s.volumeMu.Lock()

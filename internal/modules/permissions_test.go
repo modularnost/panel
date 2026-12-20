@@ -7,7 +7,7 @@ import (
 )
 
 func TestUnapprovedManifestPermissionIsRefused(t *testing.T) {
-	m := Module{Manifest: Manifest{Permissions: []string{"service:create"}}}
+	m := Module{Manifest: Manifest{Permissions: Permissions{Required: []string{"service:create"}}}}
 	if m.Has("service:create") {
 		t.Fatal("manifest granted service:create without admin approval")
 	}
@@ -34,7 +34,7 @@ func TestEffectiveModulePermissions(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := NewRegistry(nil, "secret", approvalsByName{"builder": tc.stored})
-			m := Module{Name: "Builder", Manifest: Manifest{Permissions: tc.requested}}
+			m := Module{Name: "Builder", Manifest: Manifest{Permissions: Permissions{Required: tc.requested}}}
 			if tc.catalog != nil {
 				m.approval = &catalogApproval{Permissions: tc.catalog}
 			}
