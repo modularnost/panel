@@ -1,5 +1,7 @@
 # Module catalog
 
+For the coordinated upgrade, see the [Contract 4 checklist](contract-4-cutover.md).
+
 Administrators can browse the curated
 [module catalog](https://github.com/modularnost/module-catalog) under
 **Modules → Catalog**. A module is an ordinary Swarm service. See
@@ -61,7 +63,7 @@ module contract changes.
 
 | Module | Permissions | What it does |
 | --- | --- | --- |
-| [hello](../examples/hello-module) | `service:read`, `service:update` | The smallest working module: manifest, one page, one action |
+| [hello](../examples/hello-module) | `service:read`, `service:redeploy` | The smallest working module: manifest, one page, one action |
 | [metrics](../examples/metrics-module) | `stats:read` | Demonstrates `stats:read`. The panel already shows these numbers on its Resources page — copy this as a skeleton, do not install it expecting a feature |
 
 ## Community modules
@@ -102,7 +104,7 @@ A module you install is code running inside your cluster. Check:
 
 - **the permissions it asks for.** They are visible on the panel's Modules page
   after installation, and should be in its README before. A metrics module that
-  wants `service:update` is asking for more than its job needs;
+  wants `service:redeploy` is asking for more than its job needs;
 - **who publishes the image**, and whether the tag is pinned. A moving `:latest`
   from a stranger means whatever they push next runs on your servers;
 - **that the port is not published.** A module belongs on the overlay network,

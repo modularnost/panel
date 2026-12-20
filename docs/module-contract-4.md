@@ -1,8 +1,8 @@
 # Module contract 4
 
-**Status: Accepted, pending implementation.**
+**Status: Accepted. Candidate under verification.**
 
-Contract 3 remains in effect until cutover. Unchanged HTTP, authentication and UI rules carry forward. Ship the panel, examples, Builder, Metrics and catalog together. Drop contract 3 and its aliases at cutover. Preserve user data.
+Contract 3 remains in distribution until [cutover](contract-4-cutover.md). Unchanged HTTP, authentication and UI rules carry forward. Ship the panel, examples, Builder, Metrics and catalog together. Drop contract 3 and its aliases at cutover. Preserve user data.
 
 ## Discovery and access
 
