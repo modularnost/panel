@@ -71,7 +71,7 @@ module contract changes.
 | Module | Repository | Install from the catalog | Permissions |
 | --- | --- | --- | --- |
 | Metrics | [modularnost/metrics_module](https://github.com/modularnost/metrics_module) | Swarm service using the pinned catalog image | `stats:read` |
-| Builder | [modularnost/builder_module](https://github.com/modularnost/builder_module) | [Set up Builder](builder.md#install-builder-from-the-catalog) using the pinned catalog bundle | `service:read`, `service:create` |
+| Builder | [modularnost/builder_module](https://github.com/modularnost/builder_module) | [Set up Builder](builder.md#install-builder-from-the-catalog) using the pinned catalog bundle | `service:read`, `service:create`, `service:image:update` |
 
 ## Adding your module
 

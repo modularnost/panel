@@ -1,8 +1,9 @@
 # Module contract 4
 
-**Status: Accepted. Candidate under verification.**
+**Status: Released in Panel 0.14.0.**
 
-Contract 3 remains in distribution until [cutover](contract-4-cutover.md). Unchanged HTTP, authentication and UI rules carry forward. Ship the panel, examples, Builder, Metrics and catalog together. Drop contract 3 and its aliases at cutover. Preserve user data.
+Contract 4 replaces Contract 3 and uses UI 2. See the [upgrade guide](contract-4-cutover.md)
+before updating the panel, agents and modules.
 
 ## Discovery and access
 
