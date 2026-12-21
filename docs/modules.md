@@ -1,6 +1,6 @@
 # Writing a module
 
-This guide targets the Contract 4 candidate. Use a matching panel build. See the [upgrade guide](contract-4-cutover.md).
+Contract 4 requires Panel 0.14.0 or later. See the [upgrade guide](contract-4-cutover.md).
 See the [Module OpenAPI](../api/modules/openapi.json), [manifest schema](../api/modules/manifest.schema.json)
 and [UI 2 schema](../api/modules/ui.schema.json).
 

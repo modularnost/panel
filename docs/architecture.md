@@ -148,7 +148,7 @@ it never sees the user's session: the panel asks the module itself, server to
 server, and nothing the browser sent, cookies included, goes along. A module
 draws nothing in the browser, so it shares no origin with the panel.
 
-**The candidate uses Contract 4.** See [the module contract](modules.md#the-contract)
+**The panel uses Contract 4.** See [the module contract](modules.md#the-contract)
 for an example and the complete schema.
 
 - A contribution names a **slot**, a title, a path on the module, a
