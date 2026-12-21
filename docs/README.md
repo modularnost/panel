@@ -4,8 +4,9 @@
 - [Builder](builder.md) — registry provisioning and Builder setup.
 - [Deployment history retention](proposals/deployment-retention.md) — proposal for pruning completed deployments while preserving last-success timestamps.
 - [Module catalog](catalog.md) — finding, installing, and submitting modules.
-- [Module contract 4](module-contract-4.md) — accepted specification, pending implementation.
+- [Module contract 4](module-contract-4.md) — released contract and event API extension.
 - [Module development](modules.md) — how to build a module using the HTTP contract, UI blocks, and permissions.
+- [Notifications](notifications.md) — accepted module design and implementation plan.
 - [Operations](operations.md) — deploying and operating Swarm, managing access, updating the panel, and restoring backups.
 - [Release notes template](release-template.md) — release note sections and instructions for verifying signed images.
 - [Resource sizing](resource-tuning.md) — guidance and baseline measurements for sizing the panel and node agent.
