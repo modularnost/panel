@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, call, retryableQueryError } from "../api/client";
@@ -37,7 +37,7 @@ export function UiPage({ module, path, context = "" }: { module: string; path: s
       // Placeholder data keeps the identity of the document it displays.
       documentKey: JSON.stringify(queryKey),
     }),
-    placeholderData: keepPreviousData,
+    placeholderData: (previous, query) => query?.queryKey[1] === module && query.queryKey[2] === path ? previous : undefined,
     retry: (failureCount, error) => failureCount < 1 && retryableQueryError(error),
   });
 
@@ -112,7 +112,7 @@ function BlockView({ block, module, page, documentKey }: { block: Block; module:
     case "button":
       return <ButtonBlock block={block} module={module} page={page} />;
     case "form":
-      return <FormBlock block={block} module={module} page={page} />;
+      return <FormBlock key={JSON.stringify([documentKey, block.action, block.fields])} block={block} module={module} page={page} />;
     case "link":
       return (
         <p>

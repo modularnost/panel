@@ -263,6 +263,10 @@ func main() {
 		if err != nil {
 			log.Fatalf("registry key: %v", err)
 		}
+		srv.ModuleEncryption, err = store.ModuleCipher(key)
+		if err != nil {
+			log.Fatalf("module encryption: %v", err)
+		}
 	}
 	if service := strings.TrimSpace(os.Getenv("PANEL_TRUSTED_PROXY_SERVICE")); service != "" {
 		go srv.RunTrustedProxyRefresh(ctx, service)

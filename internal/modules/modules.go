@@ -89,6 +89,21 @@ func ambiguousPath(p string) bool {
 	return strings.ContainsAny(p, "?#\\%;") || strings.IndexFunc(p, unicode.IsControl) >= 0
 }
 
+func (p Permissions) contains(perm string) bool {
+	return slices.Contains(p.Required, perm) || slices.Contains(p.Optional, perm)
+}
+
+func (p Permissions) validate() error {
+	seen := map[string]bool{}
+	for _, perm := range p.All() {
+		if !catalogPerm.MatchString(perm) || seen[perm] {
+			return fmt.Errorf("invalid or duplicate permission %q", perm)
+		}
+		seen[perm] = true
+	}
+	return nil
+}
+
 // validate skips unknown slots for compatibility and rejects the whole manifest
 // if a contribution to a known slot is invalid.
 func (m *Manifest) validate() error {
@@ -101,6 +116,9 @@ func (m *Manifest) validate() error {
 		return fmt.Errorf("manifest requires a display name")
 	case strings.TrimSpace(m.Version) == "":
 		return fmt.Errorf("manifest requires a version")
+	}
+	if err := m.Permissions.validate(); err != nil {
+		return err
 	}
 	known := m.Contributions[:0]
 	roles := make(map[string]string)
@@ -187,13 +205,27 @@ type Module struct {
 	Requested    []string
 	Approved     []string
 	Pending      []string
-	effective    []string
+	Granted      []string
+	Denied       []string
 	State        string
 	Err          string // why it is not ready
 	LabelError   string
 	CatalogError string
-	serviceID    string
+	Digest       string
+	ServiceID    string
 	approval     *catalogApproval
+}
+
+// InstallationID survives task restarts but changes when Swarm recreates the service.
+func (m Module) InstallationID() string {
+	if m.ServiceID == "" {
+		return m.Name
+	}
+	return m.Name + ":" + m.ServiceID
+}
+
+func (m Module) StorageOwner() store.ModuleOwner {
+	return store.ModuleOwner{Name: m.Name, ServiceID: m.ServiceID, Digest: m.Digest, Catalog: m.CatalogManaged()}
 }
 
 func (m Module) OK() bool { return m.Err == "" }
@@ -212,7 +244,7 @@ func classify(running, desired uint64, failure string, fetch error) (state, msg 
 }
 
 func (m Module) Has(perm string) bool {
-	return slices.Contains(m.effective, perm)
+	return slices.Contains(m.Granted, perm)
 }
 
 func (m Module) CatalogManaged() bool {
@@ -373,7 +405,8 @@ func (r *Registry) discoverServices(ctx context.Context, svcs []docker.Service) 
 			Name:         name,
 			Service:      sv.Name,
 			PullRegistry: sv.Labels[LabelPullRegistry],
-			serviceID:    sv.ID,
+			ServiceID:    sv.ID,
+			Digest:       sv.Digest,
 		}
 		if !ValidID(name) {
 			m.LabelError = LabelID + " must match " + moduleID.String()
@@ -418,27 +451,38 @@ func (r *Registry) discoverServices(ctx context.Context, svcs []docker.Service) 
 	return mods, nil
 }
 
+// A catalog override only applies to this installation and approved image.
+func (m Module) ApprovalKey() string {
+	if m.approval != nil {
+		return "catalog:" + m.ServiceID + ":" + m.Name + ":" + m.approval.Image
+	}
+	return strings.ToLower(m.InstallationID())
+}
+
 func (r *Registry) loadPermissions(ctx context.Context, m *Module) {
-	m.Requested = slices.Compact(slices.Sorted(slices.Values(m.Manifest.Permissions.All())))
-	switch {
-	case m.approval != nil:
-		if m.OK() {
-			m.Approved = slices.Compact(slices.Sorted(slices.Values(m.approval.Permissions)))
-		}
-	case r.approvals != nil:
-		approved, err := r.approvals.GetModuleApproval(ctx, strings.ToLower(m.Name))
+	p := m.Manifest.Permissions
+	m.Requested = slices.Compact(slices.Sorted(slices.Values(p.All())))
+	m.Granted, m.Pending, m.Denied = nil, nil, nil
+	if r.approvals != nil {
+		approved, err := r.approvals.GetModuleApproval(ctx, m.ApprovalKey())
 		if err != nil {
 			log.Printf("module %s: %v", m.Name, err)
-			approved = nil
+			approved = []string{}
 		}
 		m.Approved = approved
 	}
-	m.effective, m.Pending = nil, nil
+	// No override means the install approval covers required permissions only.
+	if m.approval != nil && m.Approved == nil && m.OK() {
+		m.Approved = slices.Sorted(slices.Values(p.Required))
+	}
 	for _, perm := range m.Requested {
-		if slices.Contains(m.Approved, perm) {
-			m.effective = append(m.effective, perm)
-		} else {
+		switch {
+		case slices.Contains(m.Approved, perm) && (m.approval == nil || m.approval.Permissions.contains(perm)):
+			m.Granted = append(m.Granted, perm)
+		case slices.Contains(p.Required, perm):
 			m.Pending = append(m.Pending, perm)
+		default:
+			m.Denied = append(m.Denied, perm)
 		}
 	}
 }
@@ -487,14 +531,11 @@ func (r *Registry) fetchManifest(ctx context.Context, m *Module) error {
 	if err := json.Unmarshal(body, &m.Manifest); err != nil {
 		return fmt.Errorf("the manifest is not valid: %w", err)
 	}
-	if err := m.Manifest.validate(); err != nil {
-		return err
-	}
 	if err := m.verifyApprovedManifest(); err != nil {
 		m.CatalogError = err.Error()
 		return err
 	}
-	return nil
+	return m.Manifest.validate()
 }
 
 // Refresh keeps discovery running with nobody watching, so scheduled modules

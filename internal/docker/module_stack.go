@@ -208,6 +208,7 @@ func protectCatalogStack(rendered []byte, spec CatalogStack) (string, int, error
 		env = make(map[string]any)
 	}
 	env["PANEL_CORE_URL"] = spec.CoreURL
+	env["PANEL_MODULE_NAME"] = spec.Labels["panel.module"]
 	primary["environment"] = env
 	protected := map[string]any{
 		"version": "3.9", "services": document.Services,

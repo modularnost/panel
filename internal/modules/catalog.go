@@ -77,6 +77,7 @@ func (i CatalogInstall) supported() bool {
 }
 
 type CatalogEntry struct {
+	Name        string              `json:"name"`
 	ID          string              `json:"id"`
 	Title       string              `json:"title"`
 	Summary     string              `json:"summary"`
@@ -85,7 +86,7 @@ type CatalogEntry struct {
 	DocsURL     string              `json:"docs_url,omitempty"`
 	Screenshots []CatalogScreenshot `json:"screenshots,omitempty"`
 	Requires    CatalogRequirement  `json:"requires"`
-	Permissions []string            `json:"permissions"`
+	Permissions Permissions         `json:"permissions"`
 	Install     CatalogInstall      `json:"install"`
 }
 
@@ -222,7 +223,7 @@ var (
 	catalogImage       = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]*(?::[0-9]+)?/(?:[a-z0-9]+(?:[._-]+[a-z0-9]+)*/)*[a-z0-9]+(?:[._-]+[a-z0-9]+)*@sha256:[a-f0-9]{64}$`)
 	catalogMount       = regexp.MustCompile(`^/[A-Za-z0-9_][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_][A-Za-z0-9_.-]*)*$`)
 	catalogShot        = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*\.(png|jpg|jpeg|webp)$`)
-	catalogPerm        = regexp.MustCompile(`^[a-z][a-z0-9_-]*:[a-z][a-z0-9_-]*$`)
+	catalogPerm        = regexp.MustCompile(`^[a-z][a-z0-9_-]*(:[a-z][a-z0-9_-]*)+$`)
 	catalogInstallKind = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
 )
 
@@ -263,23 +264,13 @@ func (e CatalogEntry) valid() bool {
 }
 
 func (e CatalogEntry) validMetadata() bool {
-	return ValidID(e.ID) && strings.TrimSpace(e.Title) != "" && strings.TrimSpace(e.Summary) != "" &&
+	return ValidID(e.ID) && strings.TrimSpace(e.Name) != "" && strings.TrimSpace(e.Title) != "" && strings.TrimSpace(e.Summary) != "" &&
 		strings.TrimSpace(e.Maintainer) != "" && catalogHTTPS(e.SourceURL) && (e.DocsURL == "" || catalogHTTPS(e.DocsURL)) &&
 		e.Requires.Contract >= 1 && (e.Requires.MinPanelVersion == "" || catalogVersion.MatchString(e.Requires.MinPanelVersion))
 }
 
 func (e CatalogEntry) validPermissions() bool {
-	if e.Permissions == nil {
-		return false
-	}
-	permissions := make(map[string]bool, len(e.Permissions))
-	for _, permission := range e.Permissions {
-		if !catalogPerm.MatchString(permission) || permissions[permission] {
-			return false
-		}
-		permissions[permission] = true
-	}
-	return true
+	return e.Permissions.Required != nil && e.Permissions.Optional != nil && e.Permissions.validate() == nil
 }
 
 func (e CatalogEntry) validScreenshots() bool {

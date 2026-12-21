@@ -50,7 +50,7 @@ afterEach(async () => {
 });
 
 async function renderPage(blocks: Block[]) {
-  getModulePage.mockResolvedValue({ ui: 1, blocks });
+  getModulePage.mockResolvedValue({ ui: 2, blocks });
   await act(async () => {
     root.render(
       <MemoryRouter>
@@ -165,7 +165,7 @@ it("submits edited fields and untouched defaults from a form", async () => {
   await act(async () => submit.click());
 
   expect(runModuleAction).toHaveBeenCalledExactlyOnceWith("metrics", {
-    page: "/overview", action: "/action/save", values: { tag: "v2", range: "1h", enabled: "true" },
+    page: "/overview", action: "/action/save", values: { tag: "v2", range: "1h", enabled: true },
   });
 });
 
@@ -181,4 +181,23 @@ it("shows an unsupported block and keeps rendering the rest of the document", as
     "This page has a block this panel does not know: future_widget.",
     "After the unknown block",
   ]);
+});
+
+it("keeps typed empty values, omits passwords and displays validation errors", async () => {
+  runModuleAction.mockResolvedValueOnce({ message: "", error: { fields: { count: "Too small" } } });
+  await renderPage([{ type: "form", action: "/action/save", fields: [
+    { type: "number", name: "count", value: 0 },
+    { type: "switch", name: "enabled", value: false },
+    { type: "multiselect", name: "tags", options: [{ value: "a" }] },
+    { type: "textarea", name: "notes", value: "hello" },
+    { type: "password", name: "token", value: "saved" },
+  ] }]);
+  expect(element<HTMLInputElement>(container, 'input[type="password"]').value).toBe("");
+  await act(async () => element<HTMLButtonElement>(container, "form button").click());
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+  expect(runModuleAction).toHaveBeenCalledWith("metrics", {
+    page: "/overview", action: "/action/save", values: { count: 0, enabled: false, tags: [], notes: "hello" },
+  });
+  expect(container.textContent).toContain("Too small");
+  expect(getModulePage).toHaveBeenCalledOnce();
 });

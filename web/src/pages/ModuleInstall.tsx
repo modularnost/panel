@@ -8,7 +8,7 @@ import { TextField } from "../components/TextField";
 import { RegistrySelect } from "../components/RegistrySelect";
 
 export function ModuleInstall() {
-  const [name, setName] = useState("");
+  const [id, setID] = useState("");
   const [image, setImage] = useState("");
   const [registryHost, setRegistryHost] = useState("");
   const [port, setPort] = useState("");
@@ -19,7 +19,7 @@ export function ModuleInstall() {
   const install = useMutation({
     mutationFn: () =>
       call(api.installModule({
-        name: name.trim(), image: image.trim(), port: port.trim(), env: envLines(env), registry_host: registryHost,
+        name: id.trim(), image: image.trim(), port: port.trim(), env: envLines(env), registry_host: registryHost,
       })),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["modules"] });
@@ -39,8 +39,9 @@ export function ModuleInstall() {
       </p>
       <h1>Install a module</h1>
       <form className="form" onSubmit={submit}>
-        <TextField label="Name" value={name} onChange={setName} placeholder="metrics" autoFocus required />
-        <TextField label="Image" value={image} onChange={setImage} placeholder="ghcr.io/modularnost/metrics-module:0.1.0" required />
+        <TextField label="Module ID" value={id} onChange={setID} placeholder="metrics" autoFocus required />
+        <p className="muted">Use lowercase letters, digits and hyphens. The module supplies its display name and version after startup.</p>
+        <TextField label="Image" value={image} onChange={setImage} placeholder="registry.example.com/team/module:1.0.0" required />
         <RegistrySelect value={registryHost} onChange={setRegistryHost} />
         <TextField label="Port" value={port} onChange={setPort} placeholder="8080" inputMode="numeric" />
         <TextField label="Environment" type="textarea" value={env} onChange={setEnv} rows={4} placeholder="KEY=value" mono />

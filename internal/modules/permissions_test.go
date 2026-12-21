@@ -15,6 +15,31 @@ func TestUnapprovedManifestPermissionIsRefused(t *testing.T) {
 
 type approvalsByName map[string][]string
 
+func TestCatalogPermissionOverrides(t *testing.T) {
+	const read, update = "service:read", "service:image:update"
+	approvals := approvalsByName{"builder": {read, update}}
+	r := NewRegistry(nil, "secret", approvals)
+	m := Module{
+		Name: "builder", ServiceID: "original",
+		Manifest: Manifest{Permissions: Permissions{Required: []string{read}, Optional: []string{update}}},
+		approval: &catalogApproval{Image: "image", Permissions: Permissions{Required: []string{read}, Optional: []string{update}}},
+	}
+	check := func(granted, pending, denied []string) {
+		t.Helper()
+		r.loadPermissions(t.Context(), &m)
+		if !slices.Equal(m.Granted, granted) || !slices.Equal(m.Pending, pending) || !slices.Equal(m.Denied, denied) {
+			t.Fatalf("granted %v, pending %v, denied %v", m.Granted, m.Pending, m.Denied)
+		}
+	}
+	check([]string{read}, nil, []string{update})
+	approvals[m.ApprovalKey()] = []string{}
+	check(nil, []string{read}, []string{update})
+	approvals[m.ApprovalKey()] = []string{read, update}
+	check([]string{update, read}, nil, nil)
+	m.ServiceID = "replacement"
+	check([]string{read}, nil, []string{update})
+}
+
 func (a approvalsByName) GetModuleApproval(_ context.Context, name string) ([]string, error) {
 	return a[name], nil
 }
@@ -36,7 +61,7 @@ func TestEffectiveModulePermissions(t *testing.T) {
 			r := NewRegistry(nil, "secret", approvalsByName{"builder": tc.stored})
 			m := Module{Name: "Builder", Manifest: Manifest{Permissions: Permissions{Required: tc.requested}}}
 			if tc.catalog != nil {
-				m.approval = &catalogApproval{Permissions: tc.catalog}
+				m.approval = &catalogApproval{Permissions: Permissions{Required: tc.catalog}}
 			}
 			r.Pin(m)
 			m, ok := r.Get(t.Context(), m.Name)
@@ -53,5 +78,19 @@ func TestEffectiveModulePermissions(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestManualApprovalIsInstallationScoped(t *testing.T) {
+	m := Module{Name: "builder", ServiceID: "old", Manifest: Manifest{Permissions: Permissions{Required: []string{"service:read"}}}}
+	r := NewRegistry(nil, "secret", approvalsByName{m.ApprovalKey(): {"service:read"}})
+	r.loadPermissions(t.Context(), &m)
+	if len(m.Granted) != 1 {
+		t.Fatal("missing original approval")
+	}
+	m.ServiceID = "new"
+	r.loadPermissions(t.Context(), &m)
+	if len(m.Granted) != 0 {
+		t.Fatal("replacement inherited approval")
 	}
 }

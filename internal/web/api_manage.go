@@ -9,6 +9,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"modularnost/internal/docker"
+	"modularnost/internal/modules"
 	"modularnost/internal/store"
 )
 
@@ -19,7 +20,7 @@ type apiWebhookCreate struct {
 }
 
 type apiModuleInstall struct {
-	Name         string   `json:"name" doc:"Shown in the panel and used in the module's URL"`
+	Name         string   `json:"name" doc:"Stable module ID used for discovery and routing"`
 	Image        string   `json:"image"`
 	Port         string   `json:"port,omitempty" doc:"The module's HTTP port; 8080 when empty"`
 	Service      string   `json:"service,omitempty" doc:"Swarm service name; <name>_module when empty"`
@@ -131,7 +132,7 @@ func (s *Server) registerManage(api huma.API) {
 		if err != nil {
 			return nil, backendProblem(http.StatusBadGateway, "docker_error", err)
 		}
-		if !found {
+		if !found || service.ID != m.ServiceID || service.Labels[modules.LabelID] != m.Name {
 			return nil, problem(http.StatusNotFound, "not_found", "no such module service")
 		}
 		stack := catalogStackName(m.Name)
