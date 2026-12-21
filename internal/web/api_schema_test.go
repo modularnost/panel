@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"reflect"
 	"regexp"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"modularnost/internal/docker"
+	"modularnost/internal/modules"
 	"modularnost/internal/store"
 )
 
@@ -185,6 +187,8 @@ func TestSchemasMatchResponseTypes(t *testing.T) {
 		"PublishedPort":         apiPublishedPort{},
 		"PageChanged":           apiPageChanged{},
 		"ModuleAction":          apiModuleAction{},
+		"ActionNavigation":      modules.ActionNavigation{},
+		"ActionValidation":      modules.ActionValidation{},
 		"ActionResult":          apiActionResult{},
 		"Problem":               apiProblem{},
 		"ProblemBody":           problemBody{},
@@ -198,28 +202,61 @@ func TestSchemasMatchResponseTypes(t *testing.T) {
 			t.Errorf("schema %s has no Go type in this test: add it", name)
 			continue
 		}
-		v := reflect.New(reflect.TypeOf(zero))
-		fill(v.Elem())
-		raw, err := json.Marshal(v.Interface())
+		checkSchemaKeys(t, name, zero, schema.Properties)
+	}
+}
+
+func TestModuleSpecMatchesGoTypes(t *testing.T) {
+	var spec openAPISpec
+	read := func(file string, dest any) {
+		t.Helper()
+		data, err := os.ReadFile("../../api/modules/" + file + ".json")
 		if err != nil {
 			t.Fatal(err)
 		}
-		var sent map[string]any
-		if err := json.Unmarshal(raw, &sent); err != nil {
+		if err := json.Unmarshal(data, dest); err != nil {
 			t.Fatal(err)
 		}
-		var sentKeys, specKeys []string
-		for k := range sent {
-			sentKeys = append(sentKeys, k)
+	}
+	read("openapi", &spec)
+	for name, zero := range map[string]any{
+		"TaskStats": moduleTaskStats{}, "Create": moduleService{}, "Service": apiService{},
+		"Services": moduleList[apiService]{}, "Stats": moduleList[moduleTaskStats]{},
+	} {
+		checkSchemaKeys(t, name, zero, spec.Components.Schemas[name].Properties)
+	}
+	for name, zero := range map[string]any{"manifest": modules.Manifest{}, "ui": modules.Document{}} {
+		var schema struct {
+			Properties map[string]any `json:"properties"`
 		}
-		for k := range schema.Properties {
-			specKeys = append(specKeys, k)
-		}
-		slices.Sort(sentKeys)
-		slices.Sort(specKeys)
-		if !slices.Equal(sentKeys, specKeys) {
-			t.Errorf("%s: handlers send %v, the spec describes %v", name, sentKeys, specKeys)
-		}
+		read(name+".schema", &schema)
+		checkSchemaKeys(t, name, zero, schema.Properties)
+	}
+}
+
+func checkSchemaKeys(t *testing.T, name string, zero any, properties map[string]any) {
+	t.Helper()
+	v := reflect.New(reflect.TypeOf(zero))
+	fill(v.Elem())
+	raw, err := json.Marshal(v.Interface())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sent map[string]any
+	if err := json.Unmarshal(raw, &sent); err != nil {
+		t.Fatal(err)
+	}
+	var sentKeys, specKeys []string
+	for k := range sent {
+		sentKeys = append(sentKeys, k)
+	}
+	for k := range properties {
+		specKeys = append(specKeys, k)
+	}
+	slices.Sort(sentKeys)
+	slices.Sort(specKeys)
+	if !slices.Equal(sentKeys, specKeys) {
+		t.Errorf("%s: handlers send %v, the spec describes %v", name, sentKeys, specKeys)
 	}
 }
 

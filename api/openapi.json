@@ -1,16 +1,54 @@
 {
   "components": {
     "schemas": {
-      "ActionResult": {
+      "ActionNavigation": {
         "additionalProperties": false,
         "properties": {
-          "message": {
-            "description": "What the module said about it; may be empty",
+          "path": {
             "type": "string"
           }
         },
         "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "ActionResult": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ActionValidation"
+          },
+          "message": {
+            "type": "string"
+          },
+          "navigate": {
+            "$ref": "#/components/schemas/ActionNavigation"
+          },
+          "refresh": {
+            "type": "boolean"
+          }
+        },
+        "required": [
           "message"
+        ],
+        "type": "object"
+      },
+      "ActionValidation": {
+        "additionalProperties": false,
+        "properties": {
+          "fields": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fields"
         ],
         "type": "object"
       },
@@ -100,6 +138,9 @@
       "CatalogEntry": {
         "additionalProperties": false,
         "properties": {
+          "display_name": {
+            "type": "string"
+          },
           "docs_url": {
             "type": "string"
           },
@@ -121,7 +162,13 @@
           "mount_path": {
             "type": "string"
           },
-          "permissions": {
+          "optional_permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "required_permissions": {
             "items": {
               "type": "string"
             },
@@ -156,7 +203,9 @@
           "maintainer",
           "source_url",
           "screenshots",
-          "permissions",
+          "display_name",
+          "required_permissions",
+          "optional_permissions",
           "revision"
         ],
         "type": "object"
@@ -862,6 +911,9 @@
             },
             "type": "array"
           },
+          "display_name": {
+            "type": "string"
+          },
           "error": {
             "description": "Why the module is not ready",
             "type": "string"
@@ -949,10 +1001,8 @@
             "type": "string"
           },
           "values": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "description": "The fields of a form, or the fixed values of a button",
+            "additionalProperties": {},
+            "description": "Strings, booleans, numbers or arrays of strings",
             "type": "object"
           }
         },
@@ -1029,7 +1079,7 @@
             "type": "string"
           },
           "name": {
-            "description": "Shown in the panel and used in the module's URL",
+            "description": "Stable module ID used for discovery and routing",
             "type": "string"
           },
           "network": {
