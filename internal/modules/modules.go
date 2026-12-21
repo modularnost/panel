@@ -89,6 +89,21 @@ func ambiguousPath(p string) bool {
 	return strings.ContainsAny(p, "?#\\%;") || strings.IndexFunc(p, unicode.IsControl) >= 0
 }
 
+func (p Permissions) contains(perm string) bool {
+	return slices.Contains(p.Required, perm) || slices.Contains(p.Optional, perm)
+}
+
+func (p Permissions) validate() error {
+	seen := map[string]bool{}
+	for _, perm := range p.All() {
+		if !catalogPerm.MatchString(perm) || seen[perm] {
+			return fmt.Errorf("invalid or duplicate permission %q", perm)
+		}
+		seen[perm] = true
+	}
+	return nil
+}
+
 // validate skips unknown slots for compatibility and rejects the whole manifest
 // if a contribution to a known slot is invalid.
 func (m *Manifest) validate() error {
@@ -102,12 +117,8 @@ func (m *Manifest) validate() error {
 	case strings.TrimSpace(m.Version) == "":
 		return fmt.Errorf("manifest requires a version")
 	}
-	seen := map[string]bool{}
-	for _, perm := range m.Permissions.All() {
-		if !catalogPerm.MatchString(perm) || seen[perm] {
-			return fmt.Errorf("invalid or duplicate permission %q", perm)
-		}
-		seen[perm] = true
+	if err := m.Permissions.validate(); err != nil {
+		return err
 	}
 	known := m.Contributions[:0]
 	roles := make(map[string]string)
@@ -466,7 +477,7 @@ func (r *Registry) loadPermissions(ctx context.Context, m *Module) {
 	}
 	for _, perm := range m.Requested {
 		switch {
-		case slices.Contains(m.Approved, perm) && (m.approval == nil || slices.Contains(m.approval.Permissions, perm)):
+		case slices.Contains(m.Approved, perm) && (m.approval == nil || m.approval.Permissions.contains(perm)):
 			m.Granted = append(m.Granted, perm)
 		case slices.Contains(p.Required, perm):
 			m.Pending = append(m.Pending, perm)
@@ -520,14 +531,11 @@ func (r *Registry) fetchManifest(ctx context.Context, m *Module) error {
 	if err := json.Unmarshal(body, &m.Manifest); err != nil {
 		return fmt.Errorf("the manifest is not valid: %w", err)
 	}
-	if err := m.Manifest.validate(); err != nil {
-		return err
-	}
 	if err := m.verifyApprovedManifest(); err != nil {
 		m.CatalogError = err.Error()
 		return err
 	}
-	return nil
+	return m.Manifest.validate()
 }
 
 // Refresh keeps discovery running with nobody watching, so scheduled modules

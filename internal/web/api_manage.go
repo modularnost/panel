@@ -20,7 +20,7 @@ type apiWebhookCreate struct {
 }
 
 type apiModuleInstall struct {
-	Name         string   `json:"name" doc:"Shown in the panel and used in the module's URL"`
+	Name         string   `json:"name" doc:"Stable module ID used for discovery and routing"`
 	Image        string   `json:"image"`
 	Port         string   `json:"port,omitempty" doc:"The module's HTTP port; 8080 when empty"`
 	Service      string   `json:"service,omitempty" doc:"Swarm service name; <name>_module when empty"`

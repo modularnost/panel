@@ -351,6 +351,9 @@ func (m moduleInstall) validate() error {
 		return errors.New("network: letters, digits, dot, dash and underscore only")
 	}
 	for _, e := range m.Env {
+		if strings.HasPrefix(e, "PANEL_MODULE_NAME=") {
+			return errors.New("PANEL_MODULE_NAME is set from the module ID")
+		}
 		if !envRe.MatchString(e) {
 			return errors.New("env: each entry is KEY=value, got " + strconv.Quote(e))
 		}
@@ -364,7 +367,7 @@ func corePort(addr string) string {
 	return cmp.Or(port, "8080")
 }
 
-var errModuleExists = errors.New("a module with this name is already installed")
+var errModuleExists = errors.New("a module with this ID is already installed")
 var errModuleStorage = errors.New("the module storage node is unavailable")
 
 // deployModule creates the service with the labels the panel uses for discovery
@@ -392,7 +395,7 @@ func (s *Server) deployModule(ctx context.Context, m moduleInstall, registryHost
 	if entry != nil && (err != nil || self.Service == "" || self.Network == "") {
 		return "", errors.New("the panel could not resolve its Swarm network")
 	}
-	env := slices.Clone(m.Env)
+	env := append(slices.Clone(m.Env), "PANEL_MODULE_NAME="+m.Name)
 	if self.Service != "" {
 		env = append(env, "PANEL_CORE_URL=http://"+net.JoinHostPort(self.Service, corePort(s.Addr)))
 	}

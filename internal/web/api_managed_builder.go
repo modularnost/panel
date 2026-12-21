@@ -151,7 +151,7 @@ func (s *Server) deployManagedBuilder(ctx context.Context, in *managedBuilderIns
 	}
 	serviceID, err = s.Docker.CreateService(deployCtx, docker.NewService{
 		Name: name, Image: entry.Install.Image, NodeID: dataNode, Networks: []string{self.Network, plan.BuildNetwork}, Secrets: refs,
-		Env:    []string{"PANEL_CORE_URL=http://" + net.JoinHostPort(self.Service, corePort(s.Addr)), "REGISTRY_PULL=" + plan.Endpoint},
+		Env:    []string{"PANEL_MODULE_NAME=" + entry.ID, "PANEL_CORE_URL=http://" + net.JoinHostPort(self.Service, corePort(s.Addr)), "REGISTRY_PULL=" + plan.Endpoint},
 		Mounts: []mount.Mount{{Type: mount.TypeVolume, Source: data, Target: "/data"}},
 		Labels: map[string]string{
 			"com.docker.stack.namespace": stack, catalogStackLabel: stack, builderInstallAttemptLabel: attempt,
