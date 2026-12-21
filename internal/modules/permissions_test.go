@@ -22,7 +22,7 @@ func TestCatalogPermissionOverrides(t *testing.T) {
 	m := Module{
 		Name: "builder", ServiceID: "original",
 		Manifest: Manifest{Permissions: Permissions{Required: []string{read}, Optional: []string{update}}},
-		approval: &catalogApproval{Image: "image", Permissions: []string{read, update}},
+		approval: &catalogApproval{Image: "image", Permissions: Permissions{Required: []string{read}, Optional: []string{update}}},
 	}
 	check := func(granted, pending, denied []string) {
 		t.Helper()
@@ -61,7 +61,7 @@ func TestEffectiveModulePermissions(t *testing.T) {
 			r := NewRegistry(nil, "secret", approvalsByName{"builder": tc.stored})
 			m := Module{Name: "Builder", Manifest: Manifest{Permissions: Permissions{Required: tc.requested}}}
 			if tc.catalog != nil {
-				m.approval = &catalogApproval{Permissions: tc.catalog}
+				m.approval = &catalogApproval{Permissions: Permissions{Required: tc.catalog}}
 			}
 			r.Pin(m)
 			m, ok := r.Get(t.Context(), m.Name)
@@ -78,5 +78,19 @@ func TestEffectiveModulePermissions(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestManualApprovalIsInstallationScoped(t *testing.T) {
+	m := Module{Name: "builder", ServiceID: "old", Manifest: Manifest{Permissions: Permissions{Required: []string{"service:read"}}}}
+	r := NewRegistry(nil, "secret", approvalsByName{m.ApprovalKey(): {"service:read"}})
+	r.loadPermissions(t.Context(), &m)
+	if len(m.Granted) != 1 {
+		t.Fatal("missing original approval")
+	}
+	m.ServiceID = "new"
+	r.loadPermissions(t.Context(), &m)
+	if len(m.Granted) != 0 {
+		t.Fatal("replacement inherited approval")
 	}
 }

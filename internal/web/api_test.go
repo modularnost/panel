@@ -848,6 +848,8 @@ func TestAPIManagementIsAdminOnly(t *testing.T) {
 		{"DELETE", "/api/v1/webhooks/1", ``},
 		{"POST", "/api/v1/modules", `{"name":"m","image":"img"}`},
 		{"DELETE", "/api/v1/modules/m", ``},
+		{"GET", "/api/v1/module-data", ``},
+		{"POST", "/api/v1/module-data/m/old", `{"action":"purge","confirm":"old"}`},
 	}
 	for _, a := range actions {
 		if status, _ := send(t, c, a.method, base+a.path, j, a.body); status != 401 {
@@ -906,6 +908,7 @@ func TestModuleInstallValidation(t *testing.T) {
 		"a port that is text":  {Name: "m", Image: "i", Port: "http"},
 		"a bad service name":   {Name: "m", Image: "i", Service: "a b"},
 		"a bad network name":   {Name: "m", Image: "i", Network: "x/y"},
+		"conflicting ID":       {Name: "m", Image: "i", Env: []string{"PANEL_MODULE_NAME=other"}},
 		"an env without a key": {Name: "m", Image: "i", Env: []string{"=1"}},
 		"an env without =":     {Name: "m", Image: "i", Env: []string{"JUSTAKEY"}},
 	} {

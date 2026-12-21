@@ -35,7 +35,7 @@ func (s *Server) apiModuleSettings(w http.ResponseWriter, r *http.Request, m mod
 			writeAPIError(w, 400, "invalid_request", "Expected a JSON settings object")
 			return
 		}
-		if err := s.DB.SaveModuleSettings(r.Context(), id, doc); err != nil {
+		if err := s.DB.SaveModuleSettings(r.Context(), m.StorageOwner(), doc); err != nil {
 			writeAPIError(w, 500, "storage_error", "Could not save settings")
 			return
 		}
@@ -75,9 +75,9 @@ func (s *Server) apiModuleSecret(w http.ResponseWriter, r *http.Request, m modul
 			writeAPIError(w, 400, "invalid_request", "Expected a string value")
 			return
 		}
-		err = s.DB.SetModuleSecret(r.Context(), id, name, in.Value, s.ModuleEncryption)
+		err = s.DB.SetModuleSecret(r.Context(), m.StorageOwner(), name, in.Value, s.ModuleEncryption)
 	case http.MethodDelete:
-		err = s.DB.SetModuleSecret(r.Context(), id, name, nil, s.ModuleEncryption)
+		err = s.DB.SetModuleSecret(r.Context(), m.StorageOwner(), name, nil, s.ModuleEncryption)
 	default:
 		value, err = s.DB.ModuleSecret(r.Context(), id, name, s.ModuleEncryption)
 	}

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -9,6 +11,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestModuleDocuments(t *testing.T) {
@@ -22,29 +25,29 @@ func TestModuleDocuments(t *testing.T) {
 			name: "manifest declares the operator page and its permissions",
 			path: "/manifest",
 			want: `{
-				"contract": 3, "name": "hello", "version": "0.2.0",
+				"contract": 4, "name": "hello", "version": "0.2.0",
 				"contributions": [{"slot": "nav", "title": "Hello", "path": "/", "role": "operator"}],
-				"permissions": ["service:read", "service:update"]
+				"permissions": {"required":["service:read", "service:redeploy"]}
 			}`,
 		},
 		{
 			name: "page lists services in a redeploy form",
 			path: "/",
-			core: coreExchange{http.MethodGet, "/internal/services", http.StatusOK, `[{"name":"shop_web"},{"name":"shop_db"}]`},
-			want: `{"ui": 1, "blocks": [
+			core: coreExchange{http.MethodGet, "/internal/services", http.StatusOK, `{"items":[{"id":"abc","name":"shop_web"},{"id":"def","name":"shop_db"}]}`},
+			want: `{"ui": 2, "blocks": [
 				{"type": "heading", "level": 1, "text": "hello-module"},
 				{"type": "text", "text": "Services the core can see:"},
 				{"type": "form", "action": "/action/redeploy", "submit": "Redeploy",
 				 "confirm": "Redeploy this service?",
 				 "fields": [{"name": "service", "label": "Service", "type": "select",
-				             "options": [{"value": "shop_web"}, {"value": "shop_db"}]}]}
+				             "options": [{"value":"abc","label":"shop_web"}, {"value":"def","label":"shop_db"}]}]}
 			]}`,
 		},
 		{
 			name: "page shows the core error without a form",
 			path: "/",
 			core: coreExchange{http.MethodGet, "/internal/services", http.StatusServiceUnavailable, "services unavailable"},
-			want: `{"ui": 1, "blocks": [
+			want: `{"ui": 2, "blocks": [
 				{"type": "heading", "level": 1, "text": "hello-module"},
 				{"type": "banner", "tone": "error", "text": "core unreachable: core: 503 Service Unavailable: services unavailable"}
 			]}`,
@@ -57,7 +60,7 @@ func TestModuleDocuments(t *testing.T) {
 			module.ServeHTTP(got, discovery)
 			if tt.path != "/manifest" {
 				got = httptest.NewRecorder()
-				module.ServeHTTP(got, httptest.NewRequest(http.MethodGet, tt.path, nil))
+				module.ServeHTTP(got, panelRequest(http.MethodGet, tt.path, nil))
 			}
 			if got.Code != http.StatusOK {
 				t.Fatalf("status = %d, want %d: %s", got.Code, http.StatusOK, got.Body)
@@ -77,29 +80,29 @@ func TestRedeployAction(t *testing.T) {
 	}{
 		{
 			name:   "redeploys the selected service",
-			body:   `{"service":"shop_web"}`,
-			core:   coreExchange{http.MethodPost, "/internal/services/shop_web/update", http.StatusOK, `{}`},
+			body:   `{"service":"abc"}`,
+			core:   coreExchange{http.MethodPost, "/internal/services/abc/redeploy", http.StatusOK, `{}`},
 			status: http.StatusOK,
-			want:   `{"message":"redeployed shop_web"}`,
+			want:   `{"message":"redeployed abc","refresh":true}`,
 		},
 		{
 			name:   "rejects malformed JSON",
 			body:   `{"service":`,
-			status: http.StatusBadRequest,
-			want:   "send {\"service\": \"<name>\"}\n",
+			status: 422,
+			want:   `{"error":{"fields":{"service":"Choose a service"}}}`,
 		},
 		{
 			name:   "requires a service",
 			body:   `{}`,
-			status: http.StatusBadRequest,
-			want:   "send {\"service\": \"<name>\"}\n",
+			status: 422,
+			want:   `{"error":{"fields":{"service":"Choose a service"}}}`,
 		},
 		{
 			name:   "reports a failed update",
 			body:   `{"service":"missing"}`,
-			core:   coreExchange{http.MethodPost, "/internal/services/missing/update", http.StatusNotFound, "404 page not found\n"},
-			status: http.StatusBadGateway,
-			want:   "core: 404 Not Found: 404 page not found\n\n",
+			core:   coreExchange{http.MethodPost, "/internal/services/missing/redeploy", http.StatusNotFound, "404 page not found\n"},
+			status: 422,
+			want:   `{"error":{"message":"core: 404 Not Found: 404 page not found\n","fields":{}}}`,
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -109,11 +112,7 @@ func TestRedeployAction(t *testing.T) {
 			if got.Code != tt.status {
 				t.Fatalf("status = %d, want %d: %s", got.Code, tt.status, got.Body)
 			}
-			if tt.status == http.StatusOK {
-				assertJSON(t, got, tt.want)
-			} else if got.Body.String() != tt.want {
-				t.Errorf("body = %q, want %q", got.Body.String(), tt.want)
-			}
+			assertJSON(t, got, tt.want)
 		})
 	}
 }
@@ -133,10 +132,19 @@ func (f coreTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 
 func newTestModule(t *testing.T, expected coreExchange) *http.ServeMux {
 	t.Helper()
-	oldCore, oldClient, oldCreds := core, http.DefaultClient, creds.Swap(nil)
+	oldCore, oldClient := core, client
 	core = "http://panel.test"
 	calls := 0
-	http.DefaultClient = &http.Client{Transport: coreTransport(func(r *http.Request) (*http.Response, error) {
+	client = &http.Client{Transport: coreTransport(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path == "/internal/self" {
+			resp := httptest.NewRecorder()
+			if r.Header.Get("X-Panel-Token") != "test-token" {
+				resp.WriteHeader(401)
+			} else {
+				io.WriteString(resp, `{"contract":4,"id":"hello"}`)
+			}
+			return resp.Result(), nil
+		}
 		calls++
 		if expected.method == "" {
 			t.Errorf("unexpected core request: %s %s", r.Method, r.URL)
@@ -154,8 +162,8 @@ func newTestModule(t *testing.T, expected coreExchange) *http.ServeMux {
 		return resp.Result(), nil
 	})}
 	t.Cleanup(func() {
-		core, http.DefaultClient = oldCore, oldClient
-		creds.Store(oldCreds)
+		core, client = oldCore, oldClient
+
 		if expected.method != "" && calls != 1 {
 			t.Errorf("core calls = %d, want 1", calls)
 		}
@@ -169,6 +177,13 @@ func panelRequest(method, path string, body io.Reader) *http.Request {
 	req := httptest.NewRequest(method, path, body)
 	req.Header.Set("X-Panel-Module", "hello")
 	req.Header.Set("X-Panel-Token", "test-token")
+	ts := time.Now().Unix()
+	req.Header.Set("X-Panel-User", "ann")
+	req.Header.Set("X-Panel-Role", "operator")
+	req.Header.Set("X-Panel-Time", fmt.Sprint(ts))
+	mac := hmac.New(sha256.New, []byte("test-token"))
+	fmt.Fprintf(mac, "v1\nann\noperator\n%d\nhello", ts)
+	req.Header.Set("X-Panel-User-Sig", fmt.Sprintf("%x", mac.Sum(nil)))
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -189,5 +204,16 @@ func assertJSON(t *testing.T, got *httptest.ResponseRecorder, want string) {
 	}
 	if !reflect.DeepEqual(actual, expected) {
 		t.Errorf("body = %s, want %s", got.Body, want)
+	}
+}
+
+func TestRejectUnsignedAction(t *testing.T) {
+	mux := newTestModule(t, coreExchange{})
+	r := panelRequest("POST", "/action/redeploy", strings.NewReader("{}"))
+	r.Header.Del("X-Panel-User-Sig")
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, r)
+	if w.Code != 403 {
+		t.Fatal(w.Code)
 	}
 }

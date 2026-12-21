@@ -85,14 +85,22 @@ export function ModuleCatalog() {
               <details className="module-details">
                 <summary><Icon name="chevron_right" size={18} />Module details</summary>
                 <dl>
+                  <dt>Module ID</dt>
+                  <dd><code>{module.id}</code></dd>
+                  <dt>Display name</dt>
+                  <dd>{module.display_name}</dd>
                   <dt>Maintainer</dt>
                   <dd>{module.maintainer}</dd>
                   {version && <>
                     <dt>Catalog version</dt>
                     <dd>{version}</dd>
                   </>}
-                  <dt>Permissions</dt>
-                  <dd>{module.permissions.map(permissionDescription).join(", ") || "None"}</dd>
+                  <dt>Required permissions</dt>
+                  <dd>{module.required_permissions.map(permissionDescription).join(", ") || "None"}</dd>
+                  {module.optional_permissions.length > 0 && <>
+                    <dt>Optional permissions (off by default)</dt>
+                    <dd>{module.optional_permissions.map(permissionDescription).join(", ")}</dd>
+                  </>}
                 </dl>
                 <div className="module-links">
                   <a href={module.source_url}>Source</a>
@@ -110,11 +118,11 @@ export function ModuleCatalog() {
                   <Button type="button" disabled={catalog.state !== "ready" || !!module.incompatibility || install.isPending}
                     onClick={async () => {
                       if (module.managed_builder) { setBuilderSetup((open) => !open); return; }
-                      const permissions = module.permissions.map(permissionDescription).join(", ") || "none";
+                      const permissions = module.required_permissions.map(permissionDescription).join(", ") || "none";
                       const storage = module.mount_path ? ` Data at ${module.mount_path} stays on the same Swarm node.` : "";
                       if (await confirm({
                         title: `Install ${module.title}?`,
-                        message: `Install version ${version} from ${module.maintainer}. Permissions: ${permissions}.${storage}`,
+                        message: `Install version ${version} from ${module.maintainer}. Required permissions: ${permissions}.${storage}`,
                         action: "Install",
                       })) {
                         install.mutate({ id: module.id, version, revision: module.revision });
@@ -130,7 +138,7 @@ export function ModuleCatalog() {
               </footer>
               {!local && builderSetup && module.managed_builder && version && catalog.state === "ready" && !module.incompatibility && (
                 <BuilderSetup version={version} revision={module.revision} docs={module.docs_url}
-                  permissions={module.permissions.map(permissionDescription)} onInstalled={() => {
+                  permissions={module.required_permissions.map(permissionDescription)} onInstalled={() => {
                     void client.invalidateQueries({ queryKey: ["modules"] });
                     navigate("/modules");
                   }} />

@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, Outlet } from "react-router";
 import { api, call, retryableQueryError } from "../api/client";
+import type { RetainedModule } from "../api/generated";
 import { RefreshWarning } from "../components/RefreshWarning";
 import { atLeast, useMe } from "../auth";
 import { moduleCatalogQuery, modulePath, permissionDescription, slot } from "../modules";
@@ -81,7 +82,7 @@ export function InstalledModules() {
             const serviceTabs = slot([m], "service.tab", me.data?.role)
               .map(({ contribution }) => contribution.title).join(", ");
             const summary = entries?.find((entry) => entry.id.toLowerCase() === m.name.toLowerCase())?.summary;
-            const title = nav?.title || m.name;
+            const title = m.display_name || nav?.title || m.name;
             const issue = m.error || (m.state === "starting" ? "Waiting for Swarm replicas" : "Module is not responding");
             const service = `/services/${encodeURIComponent(m.service)}`;
             return (
@@ -101,6 +102,8 @@ export function InstalledModules() {
                 <details className="module-details">
                   <summary><Icon name="chevron_right" size={18} />Module details</summary>
                   <dl>
+                    <dt>Module ID</dt>
+                    <dd><code>{m.name}</code></dd>
                     {m.version && <>
                       <dt>Installed version</dt>
                       <dd>{m.version}</dd>
@@ -170,7 +173,7 @@ export function InstalledModules() {
                         onClick={async () =>
                           (await confirm({
                             title: `Remove ${title}?`,
-                            message: "Its service is stopped; the image and its data stay.",
+                            message: "The service will be removed. The image, volumes, settings and secrets stay.",
                             action: "Remove",
                             danger: true,
                           })) && uninstall.mutate(m.name)
@@ -186,6 +189,62 @@ export function InstalledModules() {
           })}
         </div>
       )}
+      {admin && <RetainedModuleData />}
     </>
+  );
+}
+
+export function RetainedModuleData() {
+  const { confirm } = useDialogs();
+  const client = useQueryClient();
+  const retained = useQuery({
+    queryKey: ["modules", "retained"],
+    queryFn: () => call(api.listRetainedModules()),
+  });
+  const change = useMutation({
+    mutationFn: ({ item, action }: { item: RetainedModule; action: "restore" | "purge" }) =>
+      call(api.manageModuleData(item.name, item.service_id, {
+        action, confirm: item.service_id, target_id: action === "restore" ? item.target_id : undefined,
+      })),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["modules"] }),
+  });
+  if (retained.isError) return <p role="alert">{retained.error.message}</p>;
+  if (!retained.data?.length) return null;
+  return (
+    <section>
+      <h2>Retained module data</h2>
+      {change.isError && <p className="error" role="alert">{change.error.message}</p>}
+      <div className="module-grid">
+        {retained.data.map(item => (
+          <article className="module-card" key={`${item.name}:${item.service_id}`}>
+            <h2>{item.name}</h2>
+            <p>Removed service <code>{item.service_id}</code></p>
+            <p>{item.catalog ? "Catalog" : "Manual"} installation · {item.digest || "Unverified image"}</p>
+            {!item.target_id && <p>{item.digest
+              ? "Reinstall the same image and module ID using the original installation method to restore."
+              : "Recovery requires a verified image digest."}</p>}
+            <footer className="module-actions">
+              {item.target_id && (
+                <Button variant="tonal" disabled={change.isPending} onClick={async () => {
+                  if (await confirm({
+                    title: `Restore data for ${item.name}?`,
+                    message: `Move settings and secrets to service ${item.target_id}. Existing data cannot be overwritten.`,
+                    action: "Restore",
+                  })) change.mutate({ item, action: "restore" });
+                }}>Restore</Button>
+              )}
+              <Button variant="text" disabled={change.isPending} onClick={async () => {
+                if (await confirm({
+                  title: `Delete retained data for ${item.name}?`,
+                  message: `Permanently delete settings and secrets for removed service ${item.service_id}. Docker volumes stay intact.`,
+                  action: "Delete permanently",
+                  danger: true,
+                })) change.mutate({ item, action: "purge" });
+              }}>Delete data</Button>
+            </footer>
+          </article>
+        ))}
+      </div>
+    </section>
   );
 }
