@@ -1,5 +1,7 @@
 # Module catalog
 
+For the coordinated upgrade, see the [Contract 4 checklist](contract-4-cutover.md).
+
 Administrators can browse the curated
 [module catalog](https://github.com/modularnost/module-catalog) under
 **Modules → Catalog**. A module is an ordinary Swarm service. See
@@ -17,12 +19,23 @@ Choose **Install** on a compatible catalog entry, review the version and permiss
 
 The panel fetches the catalog hourly. If a refresh fails, cached entries remain visible and installations wait for a successful refresh. **Installed** shows the cluster's modules.
 
-Modules installed from the catalog use the approved image digest and permissions. A module with a data volume stays on its selected Swarm node. Removing its service keeps the volume and placement for reinstallation.
+The catalog ID becomes the `panel.module` label. The catalog title is for browsing.
+The panel checks the pinned image digest and compares the manifest name, version,
+contract and both permission sets with the approved entry. A mismatch blocks access.
+Catalog installation grants required permissions. Enable optional permissions later
+under **Modules / Installed**. Modules installed from an image require separate approval.
+
+For Contract 4 entries, keep `schema_version` at 1. Set `name` to the exact manifest
+display name and `requires.contract` to 4. Supply both permission lists, for example
+`"permissions":{"required":["stats:read"],"optional":[]}`. For managed installs,
+`install.version` must match the manifest and `install.image` must include the digest.
+
+A module with a data volume stays on its selected Swarm node. Removing its service keeps the volume and placement for reinstallation.
 
 The catalog offers installation for supported Swarm services and stacks and
 links to guides for manual entries. The panel skips entries that use an installation
 kind it does not support so administrators can still install other modules.
-Installed modules are discovered from service labels in the cluster. For modules installed outside the catalog, open **Modules → Installed** as an administrator and select **Approve** to grant the permissions requested by the current manifest. **Revoke** clears the approval.
+Installed modules are discovered from service labels in the cluster. For modules installed outside the catalog, open **Modules → Installed** as an administrator and select **Approve permissions** to grant required and selected optional permissions. **Revoke** clears the approval.
 
 Administrators can run preflight for a `swarm_stack` entry through the API. The
 panel finds its Swarm overlay, validates the bundle manifest and file paths
@@ -50,7 +63,7 @@ module contract changes.
 
 | Module | Permissions | What it does |
 | --- | --- | --- |
-| [hello](../examples/hello-module) | `service:read`, `service:update` | The smallest working module: manifest, one page, one action |
+| [hello](../examples/hello-module) | `service:read`, `service:redeploy` | The smallest working module: manifest, one page, one action |
 | [metrics](../examples/metrics-module) | `stats:read` | Demonstrates `stats:read`. The panel already shows these numbers on its Resources page — copy this as a skeleton, do not install it expecting a feature |
 
 ## Community modules
@@ -91,7 +104,7 @@ A module you install is code running inside your cluster. Check:
 
 - **the permissions it asks for.** They are visible on the panel's Modules page
   after installation, and should be in its README before. A metrics module that
-  wants `service:update` is asking for more than its job needs;
+  wants `service:redeploy` is asking for more than its job needs;
 - **who publishes the image**, and whether the tag is pinned. A moving `:latest`
   from a stranger means whatever they push next runs on your servers;
 - **that the port is not published.** A module belongs on the overlay network,
@@ -100,3 +113,19 @@ A module you install is code running inside your cluster. Check:
 A module never gets `docker.sock`. Everything it can do to the cluster goes
 through the core's internal API, limited to the permissions the manifest requests and the panel has approved —
 which is what makes reading that list worth the minute it takes.
+
+### Retained data in contract 4
+
+Removing a module keeps its panel settings and encrypted secrets. Administrators
+can review them under **Modules → Installed → Retained module data**. The list
+shows installation details only. Back up SQLite and the [encryption key](operations.md#backup-and-restore) separately.
+
+To restore, reinstall the same module ID with the original SHA-256 image digest
+and installation method (catalog or manual). For manual installs, pin the image
+by digest. Choose **Restore** and confirm the new Swarm service ID. The panel
+moves both settings and secrets together. Recovery requires an empty destination
+and a verified source digest. Review permissions separately.
+
+**Delete data** requires confirmation and permanently removes only the selected
+installation's settings and secrets from the panel database. Docker volumes,
+other installations and existing backups are unaffected.

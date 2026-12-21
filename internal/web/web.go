@@ -43,6 +43,7 @@ type Server struct {
 	Metrics            agentClient
 	DB                 *store.DB
 	RegistryEncryption cipher.AEAD
+	ModuleEncryption   cipher.AEAD
 	Modules            *modules.Registry
 	Catalog            *modules.Catalog
 	// Secret is the shared module secret: the firewall services present a token made from it.
@@ -98,6 +99,12 @@ func (s *Server) Routes() http.Handler {
 	// Webhooks and modules authenticate themselves; roles do not apply.
 	mux.HandleFunc(http.MethodPost+" "+hookRoute, s.hook)
 	mux.HandleFunc("GET /internal/self", s.moduleAuth("", s.apiModuleSelf))
+	for _, method := range []string{"GET", "PUT"} {
+		mux.HandleFunc(method+" /internal/settings", s.moduleAuth("", s.apiModuleSettings))
+	}
+	for _, method := range []string{"GET", "PUT", "DELETE"} {
+		mux.HandleFunc(method+" /internal/secrets/{secret}", s.moduleAuth("", s.apiModuleSecret))
+	}
 	mux.HandleFunc("GET /internal/services", s.moduleAuth("service:read", s.apiServices))
 	mux.HandleFunc("GET /internal/services/{id}", s.moduleAuth("service:read", s.apiModuleService))
 	mux.HandleFunc("/internal/", apiNotFound)

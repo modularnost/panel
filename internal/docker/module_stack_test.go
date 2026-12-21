@@ -104,7 +104,7 @@ func TestRenderCatalogStack(t *testing.T) {
 			"overrides.yml": []byte("services:\n  module:\n    environment:\n      FEATURE: second\n"),
 		},
 	}
-	spec := CatalogStack{Image: primary, PanelNetwork: "panelnet", CoreURL: "http://panel:8080", Labels: map[string]string{"panel.module": "true"}}
+	spec := CatalogStack{Image: primary, PanelNetwork: "panelnet", CoreURL: "http://panel:8080", Labels: map[string]string{"panel.module": "reports"}}
 	compose, count, err := RenderCatalogStack(t.Context(), bundle, spec)
 	if err != nil {
 		t.Fatal(err)
@@ -112,7 +112,7 @@ func TestRenderCatalogStack(t *testing.T) {
 	if count != 2 || strings.Count(compose, "- panel") != 1 || strings.Contains(compose, "secret-that-must-not-be-expanded") {
 		t.Fatalf("unexpected rendered module stack: %s", compose)
 	}
-	for _, expected := range []string{primary, sidecar, "FEATURE: second", "$${PANEL_TEST_SECRET}", "panel.module: \"true\"", "PANEL_CORE_URL: http://panel:8080"} {
+	for _, expected := range []string{primary, sidecar, "FEATURE: second", "$${PANEL_TEST_SECRET}", "panel.module: reports", "PANEL_MODULE_NAME: reports", "PANEL_CORE_URL: http://panel:8080"} {
 		if !strings.Contains(compose, expected) {
 			t.Errorf("missing %q in stack: %s", expected, compose)
 		}

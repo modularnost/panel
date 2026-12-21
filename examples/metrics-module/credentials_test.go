@@ -8,11 +8,11 @@ import (
 
 func TestDiscoveryCredentialsRequireCoreAcceptance(t *testing.T) {
 	coreServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet || r.URL.Path != "/internal/stats" {
+		if r.Method != http.MethodGet || r.URL.Path != "/internal/self" {
 			t.Errorf("unexpected validation request: %s %s", r.Method, r.URL.Path)
 		}
 		if r.Header.Get("X-Panel-Module") == "metrics" && r.Header.Get("X-Panel-Token") == "current" {
-			w.WriteHeader(http.StatusOK)
+			w.Write([]byte(`{"id":"metrics","contract":4}`))
 			return
 		}
 		w.WriteHeader(http.StatusUnauthorized)

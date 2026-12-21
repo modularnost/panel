@@ -14,19 +14,17 @@ Run these commands from this directory on a Swarm manager. Set `PANEL_NETWORK` t
 docker build -t metrics-module:latest .
 docker service create --name metrics_module \
   --network "$PANEL_NETWORK" \
-  --label panel.module=true \
-  --label panel.module.name=metrics \
-  --label panel.module.version=0.2.0 \
+  --label panel.module=metrics \
   --env PANEL_CORE_URL="${PANEL_CORE_URL:-http://panel:8080}" \
   metrics-module:latest
 ```
 
-After discovery, open **Modules → Installed** as an administrator and select **Approve** for this module. Then open **Metrics** in the panel. See the [module guide](../../docs/modules.md) for discovery and the HTTP contract.
+After discovery, open **Modules → Installed** as an administrator and select **Approve permissions** for this module. Then open **Metrics** in the panel. See the [module guide](../../docs/modules.md) for discovery and the HTTP contract.
 
 ## Environment variables
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `PANEL_CORE_URL` | `http://panel:8080` | Panel URL reachable from the module over the overlay network. |
-| `PANEL_MODULE_NAME` | `metrics` | Module name used to accept credentials during discovery. Set it to the value of `panel.module.name` when using a different label value. |
+| `PANEL_MODULE_NAME` | `metrics` | Module name used to accept credentials during discovery. Set it to the value of `panel.module` when using a different label value. |
 | `ADDR` | `:8080` | HTTP listen address. If you change the port, set the `panel.module.port` service label to match. |

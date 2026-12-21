@@ -22,6 +22,7 @@ type apiContribution struct {
 }
 
 type apiModule struct {
+	DisplayName    string            `json:"display_name,omitempty"`
 	Name           string            `json:"name"`
 	Version        string            `json:"version"`
 	Service        string            `json:"service"`
@@ -53,7 +54,7 @@ func toAPIModules(in []modules.Module) []apiModule {
 		}
 		mod := apiModule{
 			Required: append([]string{}, m.Manifest.Permissions.Required...), Optional: append([]string{}, m.Manifest.Permissions.Optional...),
-			Name: m.Name, Version: m.Version, Service: m.Service, OK: m.OK(), State: state,
+			DisplayName: m.Manifest.Name, Name: m.Name, Version: m.Version, Service: m.Service, OK: m.OK(), State: state,
 			Contributions:  []apiContribution{},
 			Permissions:    append([]string{}, m.Manifest.Permissions.All()...),
 			Requested:      append([]string{}, m.Requested...),
@@ -120,6 +121,7 @@ type apiApproveModulePermissions struct {
 func (s *Server) registerModules(api huma.API, viewer huma.Middlewares) {
 	admin := s.humaAuth(api, store.RoleAdmin)
 	s.registerModulePermissions(api, admin)
+	s.registerModuleData(api, admin)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "list-modules", Method: http.MethodGet, Path: "/api/v1/modules",

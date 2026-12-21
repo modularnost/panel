@@ -5,7 +5,7 @@ Hello shows the smallest complete panel module. Its **Hello** menu entry require
 ## Permissions
 
 - `service:read` lists services through `GET /internal/services` to populate the picker.
-- `service:update` calls `POST /internal/services/{name}/update` to force-update the selected service.
+- `service:redeploy` calls `POST /internal/services/{id}/redeploy` to force-update the selected service.
 
 ## Build and run
 
@@ -15,18 +15,17 @@ Run these commands from this directory on a Swarm manager. Set `PANEL_NETWORK` t
 docker build -t hello-module:latest .
 docker service create --name hello_module \
   --network "$PANEL_NETWORK" \
-  --label panel.module=true \
-  --label panel.module.name=hello \
-  --label panel.module.version=0.2.0 \
+  --label panel.module=hello \
   --env PANEL_CORE_URL="${PANEL_CORE_URL:-http://panel:8080}" \
   hello-module:latest
 ```
 
-After discovery, open **Modules → Installed** as an administrator and select **Approve** for this module. Then open **Hello** in the panel. See the [module guide](../../docs/modules.md) for discovery and the HTTP contract.
+After discovery, open **Modules → Installed** as an administrator and select **Approve permissions** for this module. Then open **Hello** in the panel. See the [module guide](../../docs/modules.md) for discovery and the HTTP contract.
 
 ## Environment variables
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `PANEL_CORE_URL` | `http://panel:8080` | Panel URL reachable from the module over the overlay network. |
+| `PANEL_MODULE_NAME` | `hello` | Expected module ID. Must match `panel.module`. |
 | `ADDR` | `:8080` | HTTP listen address. If you change the port, set the `panel.module.port` service label to match. |
