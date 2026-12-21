@@ -99,6 +99,9 @@ func (s *Server) Routes() http.Handler {
 	// Webhooks and modules authenticate themselves; roles do not apply.
 	mux.HandleFunc(http.MethodPost+" "+hookRoute, s.hook)
 	mux.HandleFunc("GET /internal/self", s.moduleAuth("", s.apiModuleSelf))
+	mux.HandleFunc("GET /internal/events/types", s.moduleAuth("event:read", s.apiModuleEventTypes))
+	mux.HandleFunc("GET /internal/events", s.moduleAuth("event:read", s.apiModuleEvents))
+	mux.HandleFunc("POST /internal/events", s.moduleAuth("event:publish", s.apiPublishEvent))
 	for _, method := range []string{"GET", "PUT"} {
 		mux.HandleFunc(method+" /internal/settings", s.moduleAuth("", s.apiModuleSettings))
 	}

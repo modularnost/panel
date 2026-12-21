@@ -55,7 +55,9 @@ Keep the existing blocks and slots. Service tabs receive `id`, `name` and `stack
 
 Actions may return `message`, `refresh` or `navigate.path` within the module. Validation errors use `error.fields`.
 
-## Events (follow-up)
+## Events
+
+The [event API](modules.md#module-events) extends Contract 4 after Panel 0.14.0.
 
 Modules declare event types and titles in manifest `events`. Under `/internal`, `GET /events/types` lists visible types and `GET /events` supports cursor-based long polling (`event:read`). Consumers persist cursors and tolerate duplicates. The core limits retention and reports expired cursors.
 

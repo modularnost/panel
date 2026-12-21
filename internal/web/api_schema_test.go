@@ -51,6 +51,10 @@ func loadOpenAPISpec(t *testing.T) openAPISpec {
 
 // fill gives every settable field a non-zero value, so omitempty hides nothing.
 func fill(v reflect.Value) {
+	if v.Type() == reflect.TypeOf(json.RawMessage{}) {
+		v.SetBytes([]byte("{}"))
+		return
+	}
 	switch v.Kind() {
 	case reflect.String:
 		v.SetString("x")
@@ -222,6 +226,8 @@ func TestModuleSpecMatchesGoTypes(t *testing.T) {
 	for name, zero := range map[string]any{
 		"TaskStats": moduleTaskStats{}, "Create": moduleService{}, "Service": apiService{},
 		"Services": moduleList[apiService]{}, "Stats": moduleList[moduleTaskStats]{},
+		"Event": store.ModuleEvent{}, "EventPage": store.EventPage{},
+		"EventType": visibleEventType{}, "EventTypes": moduleList[visibleEventType]{},
 	} {
 		checkSchemaKeys(t, name, zero, spec.Components.Schemas[name].Properties)
 	}

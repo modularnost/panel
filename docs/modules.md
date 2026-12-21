@@ -280,6 +280,46 @@ difference between a fast page and a slow one. Each call takes about a second
 either way: CPU percent needs two samples to produce a delta, so poll on a
 timer, do not block your page render on it.
 
+## Module events
+
+This extension requires a panel newer than 0.14.0. To publish, declare unique
+event types and request `event:publish` in the manifest.
+
+```json
+{
+  "contract": 4, "name": "Backups", "version": "1.0.0",
+  "permissions": {"required": ["event:publish"]},
+  "events": [{"type": "backup.finished", "title": "Backup finished"}]
+}
+```
+
+Send `POST /internal/events` with a positive 32-bit schema version and a JSON
+object. The request limit is 16 KiB. The panel validates the envelope. Publishers
+own the payload schema. Never include secrets. Every module with `event:read`
+can read module events, including retained events from removed publishers.
+
+```json
+{"type":"backup.finished","schema_version":1,"data":{"status":"success"}}
+```
+
+HTTP 201 returns the event with a panel-assigned integer `id`, UTC `time` and
+`source` such as `module:backups`. Identify a type by both source and type.
+Each successful POST creates a new ID, even for identical payloads.
+
+With `event:read`, call `GET /internal/events/types` for current publishers'
+`source`, `type` and `title` under `items`. Readers with `service:read` also see
+`core` / `deploy.finished` version 1 with `deploy_id`, `service`, `stack` and
+`status` (`success` or `failed`).
+
+1. Start with `GET /internal/events?wait=25`. Omit the cursor for the oldest
+   retained events. Set `wait` to 0–30 seconds (default 0).
+2. Process up to 64 `items` in ID order. Deduplicate by ID when replaying.
+   Persist the returned `cursor` after processing, even on an empty page.
+   Hidden events can advance it. The panel keeps the last 1,000 events globally.
+3. Resume with `GET /internal/events?cursor=42&wait=25` using the saved value.
+   Only higher IDs follow. After HTTP 410 (`cursor_expired`), resync from the
+   source and restart without a cursor. Future cursors return HTTP 400.
+
 ## Storage and lifecycle
 
 Use `GET` and `PUT /internal/settings` for one JSON object. The module validates

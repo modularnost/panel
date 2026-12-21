@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"log"
 	"strings"
+	"sync"
 	"time"
 
 	"modernc.org/sqlite"
@@ -33,6 +34,8 @@ func init() {
 
 type DB struct {
 	*sql.DB
+	eventMu             sync.Mutex
+	eventWake           chan struct{}
 	backupDSN           string
 	schemaVersion       int
 	binarySchemaVersion int
@@ -293,6 +296,8 @@ func (d *DB) StartDeploy(e DeployEvent) (finish func(oldDigest, newDigest string
 			status, oldDigest, newDigest, msg, id)
 		if e != nil {
 			log.Printf("deploy event %d: %v", id, e)
+		} else {
+			d.notifyModuleEvents()
 		}
 	}, id
 }

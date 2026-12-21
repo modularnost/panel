@@ -19,6 +19,8 @@ export function useModules(enabled = true, poll = false) {
 
 export function permissionDescription(permission: string) {
   switch (permission) {
+    case "event:read": return "Read events published by all modules and permitted panel events";
+    case "event:publish": return "Publish events declared by this module";
     case "stats:read": return "Read resource statistics";
     case "service:read": return "Read Swarm services";
     case "service:image:update": return "Update images of services created by this module";
