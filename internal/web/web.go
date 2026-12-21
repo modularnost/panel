@@ -43,6 +43,7 @@ type Server struct {
 	Metrics            agentClient
 	DB                 *store.DB
 	RegistryEncryption cipher.AEAD
+	ModuleEncryption   cipher.AEAD
 	Modules            *modules.Registry
 	Catalog            *modules.Catalog
 	// Secret is the shared module secret: the firewall services present a token made from it.
@@ -98,11 +99,19 @@ func (s *Server) Routes() http.Handler {
 	// Webhooks and modules authenticate themselves; roles do not apply.
 	mux.HandleFunc(http.MethodPost+" "+hookRoute, s.hook)
 	mux.HandleFunc("GET /internal/self", s.moduleAuth("", s.apiModuleSelf))
+	for _, method := range []string{"GET", "PUT"} {
+		mux.HandleFunc(method+" /internal/settings", s.moduleAuth("", s.apiModuleSettings))
+	}
+	for _, method := range []string{"GET", "PUT", "DELETE"} {
+		mux.HandleFunc(method+" /internal/secrets/{secret}", s.moduleAuth("", s.apiModuleSecret))
+	}
 	mux.HandleFunc("GET /internal/services", s.moduleAuth("service:read", s.apiServices))
+	mux.HandleFunc("GET /internal/services/{id}", s.moduleAuth("service:read", s.apiModuleService))
+	mux.HandleFunc("/internal/", apiNotFound)
 	mux.HandleFunc("GET /internal/stats", s.moduleAuth("stats:read", s.apiStats))
-	mux.HandleFunc("POST /internal/services/{name}/update", s.moduleAuth("service:redeploy", s.apiUpdateService))
+	mux.HandleFunc("POST /internal/services/{id}/redeploy", s.moduleAuth("service:redeploy", s.apiUpdateService))
 	mux.HandleFunc("POST /internal/services", s.moduleAuth("service:create", s.apiCreateService))
-	mux.HandleFunc("POST /internal/services/{name}/image", s.moduleAuth("service:image:update", s.apiSetServiceImage))
+	mux.HandleFunc("PUT /internal/services/{id}/image", s.moduleAuth("service:image:update", s.apiSetServiceImage))
 	// The node firewalls ask for their rules and say what they applied.
 	mux.HandleFunc("GET /internal/firewall", s.firewallSpec)
 	mux.HandleFunc("POST /internal/firewall/applied", s.firewallApplied)
@@ -190,7 +199,8 @@ func router(name string) string    { return "traefik.http.routers." + name }
 func lbService(name string) string { return "traefik.http.services." + name }
 
 func (s *Server) findService(ctx context.Context, id string) (docker.Service, bool, error) {
-	return s.Docker.Service(ctx, id)
+	sv, ok, err := s.Docker.Service(ctx, id)
+	return sv, ok && sv.ID == id, err
 }
 
 func traefikFrom(sv docker.Service) traefikForm {

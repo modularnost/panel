@@ -5,6 +5,9 @@
 package main
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -12,12 +15,14 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"sync/atomic"
+	"strconv"
+	"time"
 )
 
 var (
-	core  = cmp(os.Getenv("PANEL_CORE_URL"), "http://panel:8080")
-	creds atomic.Pointer[[2]string] // [module, token] from the core's latest request
+	core       = cmp(os.Getenv("PANEL_CORE_URL"), "http://panel:8080")
+	moduleName = cmp(os.Getenv("PANEL_MODULE_NAME"), "hello")
+	client     = &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 )
 
 func cmp(v, def string) string {
@@ -28,11 +33,11 @@ func cmp(v, def string) string {
 }
 
 const manifest = `{
-  "contract": 3,
+  "contract": 4,
   "name": "hello",
   "version": "0.2.0",
   "contributions": [{"slot": "nav", "title": "Hello", "path": "/", "role": "operator"}],
-  "permissions": ["service:read", "service:update"]
+  "permissions": {"required":["service:read", "service:redeploy"]}
 }`
 
 func main() {
@@ -45,7 +50,6 @@ func main() {
 
 func registerHandlers(mux *http.ServeMux) {
 	mux.HandleFunc("/manifest", func(w http.ResponseWriter, r *http.Request) {
-		remember(r) // discovery carries the token, so this is where it arrives first
 		w.Header().Set("Content-Type", "application/json")
 		io.WriteString(w, manifest)
 	})
@@ -54,15 +58,19 @@ func registerHandlers(mux *http.ServeMux) {
 	})
 
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		remember(r)
-		names, err := services()
+		token, ok := verifiedToken(r)
+		if !ok {
+			http.Error(w, "Forbidden", http.StatusForbidden)
+			return
+		}
+		items, err := services(token)
 		blocks := []any{map[string]any{"type": "heading", "level": 1, "text": "hello-module"}}
 		if err != nil {
 			blocks = append(blocks, map[string]any{"type": "banner", "tone": "error", "text": "core unreachable: " + err.Error()})
 		} else {
-			options := make([]map[string]string, 0, len(names))
-			for _, n := range names {
-				options = append(options, map[string]string{"value": n})
+			options := make([]map[string]string, 0, len(items))
+			for _, n := range items {
+				options = append(options, map[string]string{"value": n.ID, "label": n.Name})
 			}
 			blocks = append(blocks,
 				map[string]any{"type": "text", "text": "Services the core can see:"},
@@ -73,45 +81,66 @@ func registerHandlers(mux *http.ServeMux) {
 				})
 		}
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]any{"ui": 1, "blocks": blocks})
+		json.NewEncoder(w).Encode(map[string]any{"ui": 2, "blocks": blocks})
 	})
 
 	mux.HandleFunc("POST /action/redeploy", func(w http.ResponseWriter, r *http.Request) {
-		remember(r)
-		var values map[string]string
-		if err := json.NewDecoder(r.Body).Decode(&values); err != nil || values["service"] == "" {
-			http.Error(w, `send {"service": "<name>"}`, http.StatusBadRequest)
-			return
-		}
-		service := values["service"]
-		if _, err := call(http.MethodPost, "/internal/services/"+url.PathEscape(service)+"/update"); err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+		token, ok := verifiedToken(r)
+		if !ok {
+			http.Error(w, "Forbidden", http.StatusForbidden)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]string{"message": "redeployed " + service})
+		var values map[string]string
+		if err := json.NewDecoder(r.Body).Decode(&values); err != nil || values["service"] == "" {
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			io.WriteString(w, `{"error":{"fields":{"service":"Choose a service"}}}`)
+			return
+		}
+		service := values["service"]
+		if _, err := call(token, http.MethodPost, "/internal/services/"+url.PathEscape(service)+"/redeploy"); err != nil {
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"message": err.Error(), "fields": map[string]string{}}})
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]any{"message": "redeployed " + service, "refresh": true})
 	})
 }
 
-// remember stores the credentials the core arrived with; we answer with them.
-func remember(r *http.Request) {
-	if m := r.Header.Get("X-Panel-Module"); m != "" {
-		creds.Store(&[2]string{m, r.Header.Get("X-Panel-Token")})
+// Keep credentials request-local. Discovery cannot call back until it returns.
+func verifiedToken(r *http.Request) (string, bool) {
+	h := r.Header
+	token, role := h.Get("X-Panel-Token"), h.Get("X-Panel-Role")
+	ts, err := strconv.ParseInt(h.Get("X-Panel-Time"), 10, 64)
+	now := time.Now().Unix()
+	if err != nil || ts < now-60 || ts > now+60 || token == "" || h.Get("X-Panel-Module") != moduleName || (role != "operator" && role != "admin") {
+		return "", false
 	}
+	mac := hmac.New(sha256.New, []byte(token))
+	fmt.Fprintf(mac, "v1\n%s\n%s\n%d\n%s", h.Get("X-Panel-User"), role, ts, moduleName)
+	sig, err := hex.DecodeString(h.Get("X-Panel-User-Sig"))
+	if err != nil || !hmac.Equal(mac.Sum(nil), sig) {
+		return "", false
+	}
+	body, err := call(token, http.MethodGet, "/internal/self")
+	var self struct {
+		ID       string
+		Contract int
+	}
+	if err != nil || json.Unmarshal([]byte(body), &self) != nil || self.ID != moduleName || self.Contract != 4 {
+		return "", false
+	}
+	return token, true
 }
 
-func call(method, path string) (string, error) {
-	c := creds.Load()
-	if c == nil {
-		return "", fmt.Errorf("the core has not called yet, so there is no token")
-	}
+func call(token, method, path string) (string, error) {
 	req, err := http.NewRequest(method, core+path, nil)
 	if err != nil {
 		return "", err
 	}
-	req.Header.Set("X-Panel-Module", c[0])
-	req.Header.Set("X-Panel-Token", c[1])
-	resp, err := http.DefaultClient.Do(req)
+	req.Header.Set("X-Panel-Module", moduleName)
+	req.Header.Set("X-Panel-Token", token)
+	resp, err := client.Do(req)
 	if err != nil {
 		return "", err
 	}
@@ -123,18 +152,14 @@ func call(method, path string) (string, error) {
 	return string(body), nil
 }
 
-func services() ([]string, error) {
-	body, err := call(http.MethodGet, "/internal/services")
+type service struct{ ID, Name string }
+
+func services(token string) ([]service, error) {
+	body, err := call(token, http.MethodGet, "/internal/services")
 	if err != nil {
 		return nil, err
 	}
-	var svcs []struct{ Name string }
-	if err := json.Unmarshal([]byte(body), &svcs); err != nil {
-		return nil, err
-	}
-	names := make([]string, 0, len(svcs))
-	for _, s := range svcs {
-		names = append(names, s.Name)
-	}
-	return names, nil
+	var page struct{ Items []service }
+	err = json.Unmarshal([]byte(body), &page)
+	return page.Items, err
 }

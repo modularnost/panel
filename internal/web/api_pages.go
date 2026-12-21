@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"net/url"
 	"path"
@@ -26,13 +25,28 @@ type pageOutput struct {
 }
 
 type apiModuleAction struct {
-	Page   string            `json:"page" doc:"The contribution's path the button is on"`
-	Action string            `json:"action" doc:"A path below /action/ of the module"`
-	Values map[string]string `json:"values,omitempty" doc:"The fields of a form, or the fixed values of a button"`
+	Page   string         `json:"page" doc:"The contribution's path the button is on"`
+	Action string         `json:"action" doc:"A path below /action/ of the module"`
+	Values map[string]any `json:"values,omitempty" doc:"Strings, booleans, numbers or arrays of strings"`
 }
 
-type apiActionResult struct {
-	Message string `json:"message" doc:"What the module said about it; may be empty"`
+type apiActionResult modules.ActionResult
+
+func validActionValues(values map[string]any) bool {
+	for _, v := range values {
+		switch x := v.(type) {
+		case string, bool, float64:
+		case []any:
+			for _, item := range x {
+				if _, ok := item.(string); !ok {
+					return false
+				}
+			}
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 type actionOutput struct{ Body apiActionResult }
@@ -109,11 +123,14 @@ func (s *Server) registerPages(api huma.API, viewer huma.Middlewares) {
 		if need := m.RoleFor(action); !store.AtLeast(u.Role, need) {
 			return nil, problem(http.StatusForbidden, "forbidden", "role "+need+" required, you have "+u.Role)
 		}
-		msg, err := s.Modules.Act(ctx, m, action, in.Body.Values, modules.Viewer{Username: u.Username, Role: u.Role})
+		if !validActionValues(in.Body.Values) {
+			return nil, problem(400, "bad_request", "Expected strings, numbers, booleans or string arrays")
+		}
+		result, err := s.Modules.Act(ctx, m, action, in.Body.Values, modules.Viewer{Username: u.Username, Role: u.Role})
 		if err != nil {
 			return nil, backendProblem(http.StatusBadGateway, "module_error", err)
 		}
-		return &actionOutput{Body: apiActionResult{Message: msg}}, nil
+		return &actionOutput{Body: apiActionResult(result)}, nil
 	})
 
 	sse.Register(api, huma.Operation{
@@ -166,12 +183,11 @@ func (s *Server) uiChanged(w http.ResponseWriter, r *http.Request, m modules.Mod
 	var in struct {
 		Path string `json:"path"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil {
-		http.Error(w, `send {"path": "/page"}`, http.StatusBadRequest)
+	if !moduleBody(w, r, 4<<10, &in) {
 		return
 	}
 	if _, ok := m.UIPage(in.Path); !ok {
-		http.Error(w, "not a ui page of "+m.Name, http.StatusNotFound)
+		writeAPIError(w, 404, "not_found", "Page not declared by this module")
 		return
 	}
 	s.Pages.Notify(m.Name, path.Clean("/"+in.Path))

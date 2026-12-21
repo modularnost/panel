@@ -89,7 +89,9 @@ export function groupStats(blocks: Block[]): (Block | Block[])[] {
   return out;
 }
 
-export type Field = { name: string; label: string; type: "text" | "select" | "switch"; value: string; options: { value: string; label: string }[] };
+const fieldTypes = ["text", "select", "switch", "number", "multiselect", "textarea", "password"] as const;
+type FieldType = typeof fieldTypes[number];
+export type Field = { name: string; label: string; type: FieldType; value: string | string[]; options: { value: string; label: string }[] };
 
 const text = (v: unknown): string => (typeof v === "string" ? v : "");
 
@@ -108,13 +110,28 @@ export function formFields(v: unknown): Field[] {
     const options = (Array.isArray(f.options) ? f.options : []).flatMap((o: Record<string, unknown>) =>
       text(o?.value) !== "" || o?.value === "" ? [{ value: text(o.value), label: text(o.label) || text(o.value) }] : [],
     );
-    const type = f.type === "select" || f.type === "switch" ? f.type : "text";
-    const value = f.value === true ? "true" : type === "switch" ? "false" : text(f.value) || (type === "select" ? (options[0]?.value ?? "") : "");
+    const type: FieldType = fieldTypes.includes(f.type) ? f.type : "text";
+    const value = type === "password" ? ""
+      : type === "switch" ? String(f.value === true)
+      : type === "number" ? (Number.isFinite(f.value) ? String(f.value) : "")
+      : type === "multiselect" ? options.filter((o: { value: string }) => Array.isArray(f.value) && f.value.includes(o.value)).map((o: { value: string }) => o.value)
+      : text(f.value) || (type === "select" ? (options[0]?.value ?? "") : "");
     return [{ name: f.name, label: text(f.label) || f.name, type, value, options }];
   });
 }
 
 // formDefaults is what a form holds before anybody touches it.
-export function formDefaults(fields: Field[]): Record<string, string> {
+export function formDefaults(fields: Field[]): Record<string, string | string[]> {
   return Object.fromEntries(fields.map((f) => [f.name, f.value]));
+}
+
+export function formPayload(fields: Field[], values: ReturnType<typeof formDefaults>) {
+  const entries: [string, string | string[] | number | boolean][] = [];
+  for (const { name, type } of fields) {
+    const value = values[name];
+    if (type === "password" && !value) continue;
+    if (type === "number" && (value === "" || !Number.isFinite(Number(value)))) continue;
+    entries.push([name, type === "switch" ? value === "true" : type === "number" ? Number(value) : value]);
+  }
+  return Object.fromEntries(entries);
 }

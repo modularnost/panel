@@ -35,14 +35,14 @@ func or(v, def string) string {
 }
 
 const manifest = `{
-  "contract": 3,
+  "contract": 4,
   "name": "metrics",
   "version": "0.2.0",
   "contributions": [
     {"slot": "nav", "title": "Metrics", "path": "/", "role": "viewer"},
     {"slot": "service.tab", "title": "Metrics", "path": "/service", "role": "viewer"}
   ],
-  "permissions": ["stats:read"]
+  "permissions": {"required":["stats:read"]}
 }`
 
 const (
@@ -120,7 +120,7 @@ func overview(stats []stat) document {
 	for _, s := range stats {
 		row := block{
 			"node":    s.Node,
-			"service": block{"text": s.Service, "href": block{"path": "/service?service=" + url.QueryEscape(s.Service)}},
+			"service": block{"text": s.Service, "href": block{"path": "/service?name=" + url.QueryEscape(s.Service)}},
 			"slot":    s.Slot,
 		}
 		if s.Err != "" {
@@ -132,7 +132,7 @@ func overview(stats []stat) document {
 		}
 		rows = append(rows, row)
 	}
-	return document{UI: 1, Blocks: []block{
+	return document{UI: 2, Blocks: []block{
 		{"type": "text", "tone": "muted", "text": "A live snapshot; a service's page keeps ten minutes of history."},
 		{"type": "stat", "label": "Replicas", "value": running},
 		{"type": "stat", "label": "CPU", "value": cpu, "unit": "percent"},
@@ -163,7 +163,7 @@ func rangeOf(s string) (string, time.Duration) {
 
 func serviceDoc(service, rng string, h []sample, now time.Time) document {
 	if service == "" {
-		return document{UI: 1, Blocks: []block{{"type": "banner", "tone": "warning", "text": "Open a service to see its metrics."}}}
+		return document{UI: 2, Blocks: []block{{"type": "banner", "tone": "warning", "text": "Open a service to see its metrics."}}}
 	}
 	label, d := rangeOf(rng)
 	from := now.Add(-d).Unix()
@@ -171,7 +171,7 @@ func serviceDoc(service, rng string, h []sample, now time.Time) document {
 	for i, r := range ranges {
 		options[i] = block{"value": r.Value, "label": r.Value}
 	}
-	var cpu, mem [][2]float64
+	cpu, mem := [][2]float64{}, [][2]float64{}
 	var last *sample
 	for i, s := range h {
 		if s.T >= from {
@@ -195,7 +195,7 @@ func serviceDoc(service, rng string, h []sample, now time.Time) document {
 				"tone": tone(float64(last.Mem) > 0.8*float64(last.MemLimit))})
 		}
 	}
-	return document{UI: 1, Blocks: append(blocks, chart("CPU", "percent", cpu), chart("Memory", "bytes", mem))}
+	return document{UI: 2, Blocks: append(blocks, chart("CPU", "percent", cpu), chart("Memory", "bytes", mem))}
 }
 
 func tone(bad bool) string {
@@ -221,7 +221,7 @@ func main() {
 		write(w, doc)
 	})
 	http.HandleFunc("/service", func(w http.ResponseWriter, r *http.Request) {
-		name := r.URL.Query().Get("service")
+		name := r.URL.Query().Get("name")
 		mu.Lock()
 		doc := serviceDoc(name, r.URL.Query().Get("range"), history[name], time.Now())
 		mu.Unlock()
@@ -274,23 +274,28 @@ func remember(r *http.Request) {
 	}()
 }
 
+var client = &http.Client{
+	Timeout:       5 * time.Second,
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+}
+
 func verifiedCredentials(candidate [2]string) bool {
-	req, err := http.NewRequest(http.MethodGet, core+"/internal/stats", nil)
+	req, err := http.NewRequest(http.MethodGet, core+"/internal/self", nil)
 	if err != nil {
 		return false
 	}
 	req.Header.Set("X-Panel-Module", candidate[0])
 	req.Header.Set("X-Panel-Token", candidate[1])
-	client := &http.Client{
-		Timeout:       5 * time.Second,
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}
 	resp, err := client.Do(req)
 	if err != nil {
 		return false
 	}
 	defer resp.Body.Close()
-	return resp.StatusCode == http.StatusOK
+	var self struct {
+		ID       string
+		Contract int
+	}
+	return resp.StatusCode == http.StatusOK && json.NewDecoder(resp.Body).Decode(&self) == nil && self.ID == candidate[0] && self.Contract == 4
 }
 
 func coreRequest(method, path string, body io.Reader) (*http.Response, error) {
@@ -305,7 +310,7 @@ func coreRequest(method, path string, body io.Reader) (*http.Response, error) {
 	req.Header.Set("X-Panel-Module", c[0])
 	req.Header.Set("X-Panel-Token", c[1])
 	req.Header.Set("Content-Type", "application/json")
-	return http.DefaultClient.Do(req)
+	return client.Do(req)
 }
 
 func changed(page string) error {
@@ -330,10 +335,11 @@ func fetchStats() ([]stat, error) {
 		body, _ := io.ReadAll(resp.Body)
 		return nil, fmt.Errorf("%s: %s", resp.Status, body)
 	}
-	var stats []stat
-	if err := json.NewDecoder(resp.Body).Decode(&stats); err != nil {
+	var page struct{ Items []stat }
+	if err := json.NewDecoder(resp.Body).Decode(&page); err != nil {
 		return nil, err
 	}
+	stats := page.Items
 	// Hungriest first: that is what people open this page for.
 	sort.SliceStable(stats, func(i, j int) bool { return stats[i].CPU > stats[j].CPU })
 	return stats, nil

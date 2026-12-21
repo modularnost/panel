@@ -148,7 +148,7 @@ it never sees the user's session: the panel asks the module itself, server to
 server, and nothing the browser sent, cookies included, goes along. A module
 draws nothing in the browser, so it shares no origin with the panel.
 
-**The manifest uses contract 3.** See [the module contract](modules.md#the-contract)
+**The candidate uses Contract 4.** See [the module contract](modules.md#the-contract)
 for an example and the complete schema.
 
 - A contribution names a **slot**, a title, a path on the module, a
@@ -193,7 +193,7 @@ dark scheme and phone layout, and with no module code in the browser.
   took the HTML proxy, `/static/` and the `render` field with it, and raised
   `contract` to 3.
 - **The document.** A `GET` on the contribution's path answers
-  `{"ui": 1, "blocks": [...]}`; the role, the signed identity and the context are as in
+  `{"ui": 2, "blocks": [...]}`; the role, the signed identity and the context are as in
   ADR 7. The first vocabulary: text, stat, key-value list, table, meter, chart,
   banner, link, code, button, form (text, select, switch), and a select that
   re-requests the page with a query parameter, for the range of a chart. Text

@@ -95,18 +95,18 @@ func TestModulePermissionApproval(t *testing.T) {
 	call(http.MethodPut, permissions, store.RoleAdmin, `{"permissions":["service:create"]}`, http.StatusUnprocessableEntity)
 	call(http.MethodPut, permissions, store.RoleAdmin, `{"permissions":["service:create","service:read"]}`, http.StatusNoContent)
 	self(required, nil, optional)
-	call(http.MethodPost, "/internal/services/shop/image", "", `{}`, http.StatusForbidden)
+	call(http.MethodPut, "/internal/services/shop/image", "", `{}`, http.StatusForbidden)
 	call(http.MethodPut, permissions, store.RoleAdmin, `{"permissions":["service:create","service:read","service:image:update"]}`, http.StatusNoContent)
 	self(requested, nil, nil)
 	call(http.MethodPut, permissions, store.RoleAdmin, `{"permissions":["service:create","service:read"]}`, http.StatusNoContent)
 	self(required, nil, optional)
-	call(http.MethodPost, "/internal/services/shop/image", "", `{}`, http.StatusForbidden)
+	call(http.MethodPut, "/internal/services/shop/image", "", `{}`, http.StatusForbidden)
 	checkList(required, nil)
 	res := call(http.MethodPost, "/internal/services", "", `{}`, http.StatusBadRequest)
-	if !strings.HasPrefix(res.Body.String(), "name:") {
+	if !strings.Contains(res.Body.String(), `"code":"validation_failed"`) {
 		t.Errorf("request did not reach service validation: %s", res.Body)
 	}
-	call(http.MethodPost, "/internal/services/shop/update", "", `{}`, http.StatusForbidden)
+	call(http.MethodPost, "/internal/services/shop/redeploy", "", `{}`, http.StatusForbidden)
 	call(http.MethodDelete, permissions, store.RoleOperator, "", http.StatusForbidden)
 	call(http.MethodDelete, permissions, store.RoleAdmin, "", http.StatusNoContent)
 	call(http.MethodPost, "/internal/services", "", `{}`, http.StatusForbidden)

@@ -28,7 +28,9 @@ type catalogEntry struct {
 	SourceURL       string              `json:"source_url"`
 	DocsURL         string              `json:"docs_url,omitempty"`
 	Screenshots     []catalogScreenshot `json:"screenshots" nullable:"false"`
-	Permissions     []string            `json:"permissions" nullable:"false"`
+	DisplayName     string              `json:"display_name"`
+	Required        []string            `json:"required_permissions" nullable:"false"`
+	Optional        []string            `json:"optional_permissions" nullable:"false"`
 	Version         string              `json:"version,omitempty"`
 	Revision        string              `json:"revision"`
 	Incompatibility string              `json:"incompatibility,omitempty"`
@@ -84,7 +86,7 @@ func (s *Server) catalogOutput() *moduleCatalogOutput {
 		card := catalogEntry{
 			ManagedBuilder: entry.ID == "builder" && entry.Install.Kind == modules.CatalogSwarmStack,
 			ID:             entry.ID, Title: entry.Title, Summary: entry.Summary, Maintainer: entry.Maintainer,
-			SourceURL: entry.SourceURL, DocsURL: entry.DocsURL, Permissions: entry.Permissions,
+			SourceURL: entry.SourceURL, DocsURL: entry.DocsURL, DisplayName: entry.Name, Required: entry.Permissions.Required, Optional: entry.Permissions.Optional,
 			Version: entry.Install.Version, Revision: entry.Revision(), Incompatibility: entry.Incompatibility(Version),
 			InstructionsURL: entry.Install.InstructionsURL, Screenshots: []catalogScreenshot{},
 		}

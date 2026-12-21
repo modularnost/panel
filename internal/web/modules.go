@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"maps"
 	"net"
 	"net/http"
@@ -26,17 +27,17 @@ func (s *Server) moduleAuth(perm string, next func(http.ResponseWriter, *http.Re
 	return func(w http.ResponseWriter, r *http.Request) {
 		name, token := r.Header.Get("X-Panel-Module"), r.Header.Get("X-Panel-Token")
 		if name == "" || token == "" {
-			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			writeAPIError(w, 401, "unauthorized", "Missing module credentials")
 			return
 		}
 		m, ok := s.Modules.Authenticate(r.Context(), name, token)
 		if !ok {
-			http.Error(w, "module not found in the cluster", http.StatusUnauthorized)
+			writeAPIError(w, 401, "unauthorized", "Invalid module credentials")
 			return
 		}
 		setAuditActor(r, m.Name, "module")
 		if perm != "" && !m.Has(perm) {
-			http.Error(w, "permission "+perm+" not granted", http.StatusForbidden)
+			writeAPIError(w, 403, "permission_denied", "Permission "+perm+" not granted")
 			return
 		}
 		next(w, r, m)
@@ -60,20 +61,76 @@ func writeJSON(w http.ResponseWriter, v any) {
 	json.NewEncoder(w).Encode(v)
 }
 
+type moduleList[T any] struct {
+	Items []T `json:"items"`
+}
+
+func moduleBackendError(w http.ResponseWriter, err error) {
+	writeAPIError(w, http.StatusBadGateway, "docker_error", backendMessage("docker_error", err))
+}
+
+func moduleBody(w http.ResponseWriter, r *http.Request, limit int64, dst any) bool {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
+	dec.DisallowUnknownFields()
+	if dec.Decode(dst) != nil || dec.Decode(new(any)) != io.EOF {
+		writeAPIError(w, 400, "invalid_request", "Expected one JSON object with the documented fields")
+		return false
+	}
+	return true
+}
+
+func (s *Server) moduleServiceByID(w http.ResponseWriter, r *http.Request) (docker.Service, bool) {
+	sv, ok, err := s.findService(r.Context(), r.PathValue("id"))
+	if err != nil {
+		moduleBackendError(w, err)
+		return docker.Service{}, false
+	}
+	if !ok {
+		writeAPIError(w, 404, "not_found", "Service not found")
+	}
+	return sv, ok
+}
+
+func (s *Server) apiModuleService(w http.ResponseWriter, r *http.Request, _ modules.Module) {
+	if sv, ok := s.moduleServiceByID(w, r); ok {
+		writeJSON(w, toAPIService(sv, true))
+	}
+}
+
 func (s *Server) apiServices(w http.ResponseWriter, r *http.Request, _ modules.Module) {
 	svcs, err := s.Docker.Services(r.Context())
 	if err != nil {
-		fail(w, err)
+		moduleBackendError(w, err)
 		return
 	}
-	writeJSON(w, svcs)
+	items := make([]apiService, 0, len(svcs))
+	for _, sv := range svcs {
+		items = append(items, toAPIService(sv, false))
+	}
+	writeJSON(w, moduleList[apiService]{items})
+}
+
+type moduleTaskStats struct {
+	Node       string  `json:"node"`
+	Service    string  `json:"service"`
+	Stack      string  `json:"stack"`
+	Slot       int     `json:"slot"`
+	CPU        float64 `json:"cpu"`
+	Mem        uint64  `json:"mem"`
+	MemLimit   uint64  `json:"mem_limit"`
+	NetRX      uint64  `json:"net_rx"`
+	NetTX      uint64  `json:"net_tx"`
+	BlockRead  uint64  `json:"block_read"`
+	BlockWrite uint64  `json:"block_write"`
+	Err        string  `json:"err,omitempty"`
+	Partial    bool    `json:"partial,omitempty"`
 }
 
 func (s *Server) apiStats(w http.ResponseWriter, r *http.Request, m modules.Module) {
 	// An optional ?service= narrows it to one service.
 	stats, err := s.Metrics.Stats(r.Context(), r.FormValue("service"))
 	if err != nil {
-		fail(w, err)
+		writeAPIError(w, http.StatusBadGateway, "metrics_unavailable", backendMessage("metrics_unavailable", err))
 		return
 	}
 	if r.FormValue("page_interest") == "1" {
@@ -84,33 +141,15 @@ func (s *Server) apiStats(w http.ResponseWriter, r *http.Request, m modules.Modu
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Panel-Watched-Pages", hint)
 	}
-	writeJSON(w, stats)
+	items := make([]moduleTaskStats, 0, len(stats))
+	for _, st := range stats {
+		items = append(items, moduleTaskStats(st))
+	}
+	writeJSON(w, moduleList[moduleTaskStats]{items})
 }
 
 func (s *Server) apiUpdateService(w http.ResponseWriter, r *http.Request, m modules.Module) {
-	sv, ok, err := s.findService(r.Context(), r.PathValue("name"))
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	if !ok {
-		http.NotFound(w, r)
-		return
-	}
-	finish, _ := s.DB.StartDeploy(store.DeployEvent{
-		ServiceName: sv.Name, StackName: sv.Stack,
-		Source: "module", TriggeredBy: "module:" + m.Name,
-	})
-	deployCtx, cancel := deployContext(r.Context())
-	defer cancel()
-	d, err := s.Docker.ForceUpdate(deployCtx, sv.ID, nil)
-	finish(d.OldDigest, d.NewDigest, err)
-	logWarnings(d)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	writeJSON(w, d)
+	s.deployModuleService(w, r, m, "")
 }
 
 // labelOwner marks a service a module created: only that module may move it to
@@ -174,7 +213,7 @@ func (m moduleService) validate() error {
 	}
 	for _, e := range m.Env {
 		if !envRe.MatchString(e) {
-			return errors.New("env: each entry is KEY=value, got " + strconv.Quote(e))
+			return errors.New("env: each entry must be KEY=value")
 		}
 	}
 	return nil
@@ -184,17 +223,16 @@ func (m moduleService) validate() error {
 // publishes no port: traffic comes in through the labels, by Traefik.
 func (s *Server) apiCreateService(w http.ResponseWriter, r *http.Request, m modules.Module) {
 	var in moduleService
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil {
-		http.Error(w, "send {name, image, env, labels, replicas}", http.StatusBadRequest)
+	if !moduleBody(w, r, 64<<10, &in) {
 		return
 	}
 	if err := in.validate(); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeAPIError(w, 400, "validation_failed", err.Error())
 		return
 	}
 	self, _ := s.Docker.Self(r.Context())
 	if self.Network == "" {
-		http.Error(w, "the panel does not know its network", http.StatusBadGateway)
+		writeAPIError(w, 502, "network_unavailable", "The panel does not know its network")
 		return
 	}
 	labels := maps.Clone(in.Labels)
@@ -205,7 +243,7 @@ func (s *Server) apiCreateService(w http.ResponseWriter, r *http.Request, m modu
 	image := strings.TrimSpace(in.Image)
 	auth, err := s.encodeRegistryAuth(m.PullRegistry, image)
 	if err != nil {
-		fail(w, err)
+		moduleBackendError(w, err)
 		return
 	}
 
@@ -214,17 +252,18 @@ func (s *Server) apiCreateService(w http.ResponseWriter, r *http.Request, m modu
 	})
 	deployCtx, cancel := deployContext(r.Context())
 	defer cancel()
-	_, err = s.Docker.CreateService(deployCtx, docker.NewService{
+	id, err := s.Docker.CreateService(deployCtx, docker.NewService{
 		Name: in.Name, Image: image, Replicas: in.Replicas,
 		Env: in.Env, Networks: []string{self.Network}, Labels: labels, RegistryAuth: auth,
 	})
 	finish("", "", err)
 	if err != nil {
-		fail(w, err)
+		moduleBackendError(w, err)
 		return
 	}
+	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
-	writeJSON(w, map[string]string{"name": in.Name})
+	writeJSON(w, map[string]string{"id": id, "name": in.Name})
 }
 
 var tagRe = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$`)
@@ -235,42 +274,53 @@ func (s *Server) apiSetServiceImage(w http.ResponseWriter, r *http.Request, m mo
 	var in struct {
 		Tag string `json:"tag"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil || !tagRe.MatchString(in.Tag) {
-		http.Error(w, `send {"tag": "<image tag>"}`, http.StatusBadRequest)
+	if !moduleBody(w, r, 4<<10, &in) {
 		return
 	}
-	sv, ok, err := s.findService(r.Context(), r.PathValue("name"))
-	if err != nil {
-		fail(w, err)
+	if !tagRe.MatchString(in.Tag) {
+		writeAPIError(w, 400, "validation_failed", "Invalid image tag")
 		return
 	}
+	s.deployModuleService(w, r, m, in.Tag)
+}
+
+func (s *Server) deployModuleService(w http.ResponseWriter, r *http.Request, m modules.Module, tag string) {
+	sv, ok := s.moduleServiceByID(w, r)
 	if !ok {
-		http.NotFound(w, r)
 		return
 	}
-	if sv.Labels[labelOwner] != m.Name {
-		http.Error(w, "the service was not created by "+m.Name, http.StatusForbidden)
+	forbidden := errors.New("service was not created by this module")
+	if tag != "" && sv.Labels[labelOwner] != m.Name {
+		writeAPIError(w, 403, "resource_forbidden", forbidden.Error())
 		return
 	}
-	finish, _ := s.DB.StartDeploy(store.DeployEvent{
-		ServiceName: sv.Name, StackName: sv.Stack,
-		Source: "module", TriggeredBy: "module:" + m.Name,
-	})
-	deployCtx, cancel := deployContext(r.Context())
+	finish, _ := s.DB.StartDeploy(store.DeployEvent{ServiceName: sv.Name, StackName: sv.Stack, Source: "module", TriggeredBy: "module:" + m.Name})
+	ctx, cancel := deployContext(r.Context())
 	defer cancel()
-	d, err := s.Docker.RollOut(deployCtx, sv.ID, in.Tag, func(image string, labels map[string]string) (string, error) {
+	d, err := s.Docker.DeployByID(ctx, sv.ID, tag, func(image string, labels map[string]string) (string, error) {
+		if tag == "" {
+			return "", nil
+		}
 		if labels[labelOwner] != m.Name {
-			return "", errors.New("service ownership changed")
+			return "", forbidden
 		}
 		return s.encodeRegistryAuth(m.PullRegistry, image)
 	})
 	finish(d.OldDigest, d.NewDigest, err)
 	logWarnings(d)
-	if err != nil {
-		fail(w, err)
-		return
+	switch {
+	case errors.Is(err, docker.ErrServiceGone):
+		writeAPIError(w, 404, "not_found", "Service not found")
+	case errors.Is(err, forbidden):
+		writeAPIError(w, 403, "resource_forbidden", forbidden.Error())
+	case err != nil:
+		moduleBackendError(w, err)
+	default:
+		writeJSON(w, struct {
+			ID string `json:"id"`
+			apiRedeploy
+		}{sv.ID, apiRedeploy{Service: sv.Name, OldDigest: d.OldDigest, NewDigest: d.NewDigest, Warnings: append([]string{}, d.Warnings...)}})
 	}
-	writeJSON(w, d)
 }
 
 type moduleInstall struct {
@@ -301,6 +351,9 @@ func (m moduleInstall) validate() error {
 		return errors.New("network: letters, digits, dot, dash and underscore only")
 	}
 	for _, e := range m.Env {
+		if strings.HasPrefix(e, "PANEL_MODULE_NAME=") {
+			return errors.New("PANEL_MODULE_NAME is set from the module ID")
+		}
 		if !envRe.MatchString(e) {
 			return errors.New("env: each entry is KEY=value, got " + strconv.Quote(e))
 		}
@@ -314,7 +367,7 @@ func corePort(addr string) string {
 	return cmp.Or(port, "8080")
 }
 
-var errModuleExists = errors.New("a module with this name is already installed")
+var errModuleExists = errors.New("a module with this ID is already installed")
 var errModuleStorage = errors.New("the module storage node is unavailable")
 
 // deployModule creates the service with the labels the panel uses for discovery
@@ -342,7 +395,7 @@ func (s *Server) deployModule(ctx context.Context, m moduleInstall, registryHost
 	if entry != nil && (err != nil || self.Service == "" || self.Network == "") {
 		return "", errors.New("the panel could not resolve its Swarm network")
 	}
-	env := slices.Clone(m.Env)
+	env := append(slices.Clone(m.Env), "PANEL_MODULE_NAME="+m.Name)
 	if self.Service != "" {
 		env = append(env, "PANEL_CORE_URL=http://"+net.JoinHostPort(self.Service, corePort(s.Addr)))
 	}
