@@ -9,26 +9,37 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 )
 
 const LabelCatalogApproval = "panel.module.catalog"
 
 type catalogApproval struct {
-	Image       string   `json:"image"`
-	Version     string   `json:"version"`
-	Permissions []string `json:"permissions"`
+	Name        string      `json:"name"`
+	Contract    int         `json:"contract"`
+	ID          string      `json:"id"`
+	Image       string      `json:"image"`
+	Version     string      `json:"version"`
+	Permissions Permissions `json:"permissions"`
 }
 
 func (e CatalogEntry) ApprovalLabel() string {
-	body, _ := json.Marshal(catalogApproval{e.Install.Image, e.Install.Version, e.Permissions})
+	body, _ := json.Marshal(catalogApproval{
+		ID: e.ID, Name: e.Name, Contract: e.Requires.Contract,
+		Image: e.Install.Image, Version: e.Install.Version, Permissions: e.Permissions,
+	})
 	return string(body)
 }
 
 func (m *Module) loadApproval(raw, image string) error {
 	var approval catalogApproval
-	if err := json.Unmarshal([]byte(raw), &approval); err != nil || approval.Permissions == nil ||
+	if err := json.Unmarshal([]byte(raw), &approval); err != nil || approval.Contract != ContractVersion || strings.TrimSpace(approval.Name) == "" ||
+		approval.Permissions.Required == nil || approval.Permissions.Optional == nil || approval.Permissions.validate() != nil ||
 		!catalogVersion.MatchString(approval.Version) || !catalogImage.MatchString(approval.Image) {
 		return errors.New("invalid catalog approval")
+	}
+	if approval.ID != m.Name {
+		return errors.New("module ID differs from the approved catalog entry")
 	}
 	if image != approval.Image {
 		return errors.New("running image differs from the approved catalog image")
@@ -42,10 +53,20 @@ func (m Module) verifyApprovedManifest() error {
 	if a == nil {
 		return nil
 	}
-	if m.Manifest.Name != m.Name || m.Manifest.Version != a.Version {
-		return errors.New("manifest name or version differs from the catalog")
+	if m.Manifest.Contract != a.Contract {
+		return errors.New("manifest contract differs from the catalog")
 	}
-	if !slices.Equal(slices.Sorted(slices.Values(m.Manifest.Permissions)), slices.Sorted(slices.Values(a.Permissions))) {
+	if m.Manifest.Name != a.Name {
+		return errors.New("manifest display name differs from the catalog")
+	}
+	if m.Manifest.Version != a.Version {
+		return errors.New("manifest version differs from the catalog")
+	}
+	same := func(x, y []string) bool {
+		return slices.Equal(slices.Sorted(slices.Values(x)), slices.Sorted(slices.Values(y)))
+	}
+	p := m.Manifest.Permissions
+	if !same(p.Required, a.Permissions.Required) || !same(p.Optional, a.Permissions.Optional) {
 		return errors.New("manifest permissions differ from the catalog")
 	}
 	return nil
@@ -53,10 +74,10 @@ func (m Module) verifyApprovedManifest() error {
 
 func (r *Registry) moduleToken(m Module) string {
 	if m.approval == nil {
-		return r.Token(m.Name)
+		return r.Token(m.InstallationID())
 	}
 	mac := hmac.New(sha256.New, r.secret)
-	fmt.Fprintf(mac, "catalog-module:%s:%s:%s", m.Name, m.serviceID, m.approval.Image)
+	fmt.Fprintf(mac, "catalog-module:%s:%s:%s", m.Name, m.ServiceID, m.approval.Image)
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
@@ -64,7 +85,7 @@ func (r *Registry) Authenticate(ctx context.Context, name, token string) (Module
 	if !r.ValidToken(name, token) {
 		r.mu.Lock()
 		cached := slices.ContainsFunc(r.cached, func(m Module) bool {
-			return m.Name == name && m.approval != nil && hmac.Equal([]byte(r.moduleToken(m)), []byte(token))
+			return m.Name == name && hmac.Equal([]byte(r.moduleToken(m)), []byte(token))
 		})
 		r.mu.Unlock()
 		if !cached {

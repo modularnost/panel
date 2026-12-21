@@ -85,7 +85,7 @@ func TestModuleStatsHintsOnlyItsWatchedPagesOnRequest(t *testing.T) {
 	}
 	defer dk.Close()
 	reg := modules.NewRegistry(nil, "secret", nil)
-	reg.Pin(modules.Module{Name: "m", Approved: []string{"stats:read"}, Manifest: modules.Manifest{Permissions: []string{"stats:read"}}})
+	reg.Pin(modules.Module{Name: "m", Approved: []string{"stats:read"}, Manifest: modules.Manifest{Permissions: modules.Permissions{Required: []string{"stats:read"}}}})
 	s := &Server{Modules: reg, Metrics: agent.NewCollector("", "", "", dk)}
 	handler := s.Routes()
 	_, stopOther := s.Pages.Subscribe("other", "/other")
@@ -116,7 +116,7 @@ func TestModuleStatsHintsOnlyItsWatchedPagesOnRequest(t *testing.T) {
 
 func newUIFixture(t *testing.T) *uiFixture {
 	t.Helper()
-	f := &uiFixture{answer: `{"ui":1,"blocks":[{"type":"text","text":"hello"}]}`}
+	f := &uiFixture{answer: `{"ui":2,"blocks":[{"type":"text","text":"hello"}]}`}
 	mod := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.seen.method, f.seen.path, f.seen.query = r.Method, r.URL.Path, r.URL.RawQuery
 		b, _ := io.ReadAll(r.Body)
@@ -144,7 +144,7 @@ func TestModulePageIsTheModulesDocumentForTheViewer(t *testing.T) {
 	query := url.QueryEscape("service=store #1&range=1h&range=6h")
 	status, body := send(t, f.c, "GET", f.base+"/api/v1/modules/m/page?path=/&query="+query, "", "")
 	blocks, _ := body["blocks"].([]any)
-	if status != 200 || body["ui"] != float64(1) || len(blocks) != 1 {
+	if status != 200 || body["ui"] != float64(2) || len(blocks) != 1 {
 		t.Fatalf("%d %v", status, body)
 	}
 	if f.seen.path != "/" || f.seen.query != "range=1h&range=6h&service=store+%231" || f.seen.user != "ann" || f.seen.role != store.RoleViewer {
@@ -258,4 +258,32 @@ func TestModuleReportsAChangedPage(t *testing.T) {
 	if fired(changed) {
 		t.Error("a refused report still woke a viewer")
 	}
+}
+
+func TestUI2Actions(t *testing.T) {
+	f := newUIFixture(t)
+	post := func(values string, want int) map[string]any {
+		t.Helper()
+		status, body := send(t, f.c, "POST", f.base+"/api/v1/modules/m/action", "application/json", `{"page":"/","action":"/action/save","values":`+values+`}`)
+		if status != want {
+			t.Fatalf("%d %v", status, body)
+		}
+		return body
+	}
+	f.answer = `{"message":"saved","refresh":true,"navigate":{"path":"/"}}`
+	const values = `{"count":0,"enabled":false,"items":[],"tags":["a"]}`
+	body := post(values, 200)
+	if f.seen.body != values || body["refresh"] != true || body["navigate"] == nil {
+		t.Fatal(f.seen.body, body)
+	}
+	f.answer = `{"error":{"fields":{"count":"Too small"}}}`
+	if post("{}", 200)["error"] == nil {
+		t.Fatal("missing validation error")
+	}
+	for _, p := range []string{"https://example.org", "//example.org", "/../", "/unknown"} {
+		f.answer = `{"navigate":{"path":"` + p + `"}}`
+		post("{}", 502)
+	}
+	post(`{"tags":[1]}`, 400)
+	post(`{"nested":{}}`, 400)
 }

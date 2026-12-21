@@ -1,12 +1,32 @@
 {
   "components": {
     "schemas": {
+      "ActionNavigation": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
       "ActionResult": {
         "additionalProperties": false,
         "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ActionValidation"
+          },
           "message": {
-            "description": "What the module said about it; may be empty",
             "type": "string"
+          },
+          "navigate": {
+            "$ref": "#/components/schemas/ActionNavigation"
+          },
+          "refresh": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -14,8 +34,38 @@
         ],
         "type": "object"
       },
+      "ActionValidation": {
+        "additionalProperties": false,
+        "properties": {
+          "fields": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fields"
+        ],
+        "type": "object"
+      },
       "ApproveModulePermissions": {
         "additionalProperties": false,
+        "properties": {
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "permissions"
+        ],
         "type": "object"
       },
       "AuditEvent": {
@@ -88,6 +138,9 @@
       "CatalogEntry": {
         "additionalProperties": false,
         "properties": {
+          "display_name": {
+            "type": "string"
+          },
           "docs_url": {
             "type": "string"
           },
@@ -109,7 +162,13 @@
           "mount_path": {
             "type": "string"
           },
-          "permissions": {
+          "optional_permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "required_permissions": {
             "items": {
               "type": "string"
             },
@@ -144,7 +203,9 @@
           "maintainer",
           "source_url",
           "screenshots",
-          "permissions",
+          "display_name",
+          "required_permissions",
+          "optional_permissions",
           "revision"
         ],
         "type": "object"
@@ -841,7 +902,7 @@
             "type": "array"
           },
           "catalog_managed": {
-            "description": "Whether the catalog controls approvals",
+            "description": "Whether installed from the catalog",
             "type": "boolean"
           },
           "contributions": {
@@ -849,6 +910,9 @@
               "$ref": "#/components/schemas/Contribution"
             },
             "type": "array"
+          },
+          "display_name": {
+            "type": "string"
           },
           "error": {
             "description": "Why the module is not ready",
@@ -859,6 +923,12 @@
           },
           "ok": {
             "type": "boolean"
+          },
+          "optional_permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "pending_permissions": {
             "items": {
@@ -878,6 +948,12 @@
             },
             "type": "array"
           },
+          "required_permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "service": {
             "type": "string"
           },
@@ -885,6 +961,7 @@
             "description": "starting: not all replicas run yet; failed: Swarm rejects or fails its tasks, error holds the reason; error: it runs but serves no manifest",
             "enum": [
               "ready",
+              "pending",
               "starting",
               "failed",
               "error"
@@ -906,6 +983,8 @@
           "requested_permissions",
           "approved_permissions",
           "pending_permissions",
+          "required_permissions",
+          "optional_permissions",
           "catalog_managed"
         ],
         "type": "object"
@@ -922,10 +1001,8 @@
             "type": "string"
           },
           "values": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "description": "The fields of a form, or the fixed values of a button",
+            "additionalProperties": {},
+            "description": "Strings, booleans, numbers or arrays of strings",
             "type": "object"
           }
         },
@@ -963,6 +1040,31 @@
         ],
         "type": "object"
       },
+      "ModuleDataAction": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "restore",
+              "purge"
+            ],
+            "type": "string"
+          },
+          "confirm": {
+            "description": "Removed Swarm service ID",
+            "type": "string"
+          },
+          "target_id": {
+            "description": "Required for restore",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "confirm"
+        ],
+        "type": "object"
+      },
       "ModuleInstall": {
         "additionalProperties": false,
         "properties": {
@@ -977,7 +1079,7 @@
             "type": "string"
           },
           "name": {
-            "description": "Shown in the panel and used in the module's URL",
+            "description": "Stable module ID used for discovery and routing",
             "type": "string"
           },
           "network": {
@@ -1714,6 +1816,33 @@
         },
         "required": [
           "id"
+        ],
+        "type": "object"
+      },
+      "RetainedModule": {
+        "additionalProperties": false,
+        "properties": {
+          "catalog": {
+            "type": "boolean"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "service_id": {
+            "type": "string"
+          },
+          "target_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "service_id",
+          "digest",
+          "catalog"
         ],
         "type": "object"
       },
@@ -3885,6 +4014,104 @@
         "summary": "Verify a worker pull and save credentials for the exact endpoint"
       }
     },
+    "/api/v1/module-data": {
+      "get": {
+        "description": "Requires the admin role.",
+        "operationId": "list-retained-modules",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RetainedModule"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List settings and secrets retained after module removal"
+      }
+    },
+    "/api/v1/module-data/{name}/{id}": {
+      "post": {
+        "description": "Requires the admin role.",
+        "operationId": "manage-module-data",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModuleDataAction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Restore or permanently delete a removed installation's panel data"
+      }
+    },
     "/api/v1/modules": {
       "get": {
         "description": "Requires the viewer role.",
@@ -4345,7 +4572,7 @@
             "bearer": []
           }
         ],
-        "summary": "Revoke the approved permissions of a non-catalog module"
+        "summary": "Revoke all module permissions"
       },
       "put": {
         "description": "Requires the admin role.",
@@ -4443,7 +4670,7 @@
             "bearer": []
           }
         ],
-        "summary": "Approve the currently requested permissions of a non-catalog module"
+        "summary": "Grant all required and selected optional module permissions"
       }
     },
     "/api/v1/network-nodes": {

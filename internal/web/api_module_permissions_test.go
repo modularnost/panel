@@ -31,10 +31,10 @@ func TestModulePermissionApproval(t *testing.T) {
 		tokens[role] = token
 	}
 
-	requested := []string{"service:create", "service:read"}
+	requested := []string{"service:create", "service:image:update", "service:read"}
 	reg := modules.NewRegistry(nil, "secret", db)
 	reg.Pin(modules.Module{Name: "builder", Manifest: modules.Manifest{
-		Permissions:   requested,
+		Permissions:   modules.Permissions{Required: []string{"service:create", "service:read"}, Optional: []string{"service:image:update"}},
 		Contributions: []modules.Contribution{{Slot: modules.SlotNav, Title: "Build", Path: "/", Role: store.RoleViewer}},
 	}})
 	s := &Server{DB: db, Modules: reg}
@@ -62,25 +62,54 @@ func TestModulePermissionApproval(t *testing.T) {
 			t.Fatalf("module list: %s (%v)", res.Body, err)
 		}
 		m := list[0]
+		if (m.State == "pending") != (len(pending) > 0) {
+			t.Errorf("state %q with pending permissions %v", m.State, pending)
+		}
 		if !m.OK || len(m.Contributions) != 1 || !slices.Equal(m.Requested, requested) ||
 			m.Approved == nil || !slices.Equal(m.Approved, approved) || m.Pending == nil || !slices.Equal(m.Pending, pending) {
 			t.Errorf("unexpected module list: %s", res.Body)
 		}
 	}
 
+	self := func(granted, pending, denied []string) {
+		t.Helper()
+		res := call(http.MethodGet, "/internal/self", "", "", http.StatusOK)
+		var got struct {
+			ID          string
+			Contract    int
+			Permissions struct{ Granted, Pending, Denied []string }
+		}
+		if err := json.Unmarshal(res.Body.Bytes(), &got); err != nil || got.ID != "builder" || got.Contract != 4 ||
+			!slices.Equal(got.Permissions.Granted, granted) || !slices.Equal(got.Permissions.Pending, pending) || !slices.Equal(got.Permissions.Denied, denied) {
+			t.Errorf("unexpected self: %s", res.Body)
+		}
+	}
+	required := []string{"service:create", "service:read"}
+	optional := []string{"service:image:update"}
 	call(http.MethodPost, "/internal/services", "", `{}`, http.StatusForbidden)
-	checkList(nil, requested)
-	call(http.MethodPut, permissions, store.RoleOperator, `{}`, http.StatusForbidden)
+	checkList(nil, required)
+	self(nil, required, optional)
+	call(http.MethodPut, permissions, store.RoleOperator, `{"permissions":["service:create","service:read"]}`, http.StatusForbidden)
+	call(http.MethodPut, permissions, store.RoleAdmin, `{"permissions":["service:create","service:read","stats:read"]}`, http.StatusUnprocessableEntity)
 	call(http.MethodPut, permissions, store.RoleAdmin, `{"permissions":["service:update"]}`, http.StatusUnprocessableEntity)
-	call(http.MethodPut, permissions, store.RoleAdmin, `{}`, http.StatusNoContent)
-	checkList(requested, nil)
+	call(http.MethodPut, permissions, store.RoleAdmin, `{"permissions":["service:create"]}`, http.StatusUnprocessableEntity)
+	call(http.MethodPut, permissions, store.RoleAdmin, `{"permissions":["service:create","service:read"]}`, http.StatusNoContent)
+	self(required, nil, optional)
+	call(http.MethodPut, "/internal/services/shop/image", "", `{}`, http.StatusForbidden)
+	call(http.MethodPut, permissions, store.RoleAdmin, `{"permissions":["service:create","service:read","service:image:update"]}`, http.StatusNoContent)
+	self(requested, nil, nil)
+	call(http.MethodPut, permissions, store.RoleAdmin, `{"permissions":["service:create","service:read"]}`, http.StatusNoContent)
+	self(required, nil, optional)
+	call(http.MethodPut, "/internal/services/shop/image", "", `{}`, http.StatusForbidden)
+	checkList(required, nil)
 	res := call(http.MethodPost, "/internal/services", "", `{}`, http.StatusBadRequest)
-	if !strings.HasPrefix(res.Body.String(), "name:") {
+	if !strings.Contains(res.Body.String(), `"code":"validation_failed"`) {
 		t.Errorf("request did not reach service validation: %s", res.Body)
 	}
-	call(http.MethodPost, "/internal/services/shop/update", "", `{}`, http.StatusForbidden)
+	call(http.MethodPost, "/internal/services/shop/redeploy", "", `{}`, http.StatusForbidden)
 	call(http.MethodDelete, permissions, store.RoleOperator, "", http.StatusForbidden)
 	call(http.MethodDelete, permissions, store.RoleAdmin, "", http.StatusNoContent)
 	call(http.MethodPost, "/internal/services", "", `{}`, http.StatusForbidden)
-	checkList(nil, requested)
+	checkList(nil, required)
+	self(nil, required, optional)
 }

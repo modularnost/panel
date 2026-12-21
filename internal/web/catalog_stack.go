@@ -1,7 +1,6 @@
 package web
 
 import (
-	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -59,10 +58,8 @@ func (s *Server) prepareCatalogStack(ctx context.Context, entry modules.CatalogE
 		PanelNetwork: self.Network,
 		CoreURL:      "http://" + net.JoinHostPort(self.Service, corePort(s.Addr)),
 		Labels: map[string]string{
-			modules.LabelEnabled:         "true",
-			modules.LabelName:            entry.ID,
+			modules.LabelID:              entry.ID,
 			modules.LabelPort:            "8080",
-			modules.LabelVersion:         entry.Install.Version,
 			modules.LabelCatalogApproval: entry.ApprovalLabel(),
 			catalogStackLabel:            catalogStackName(entry.ID),
 		},
@@ -124,7 +121,7 @@ func (s *Server) installCatalogStack(ctx context.Context, entry modules.CatalogE
 	}
 	for _, svc := range services {
 		if svc.Stack == name || strings.HasPrefix(svc.Name, name+"_") ||
-			svc.Labels[modules.LabelEnabled] == "true" && strings.EqualFold(cmp.Or(svc.Labels[modules.LabelName], svc.Name), entry.ID) {
+			svc.Labels[modules.LabelID] == entry.ID {
 			return "", problem(http.StatusConflict, "module_unavailable", "A module or stack with this name is already installed")
 		}
 	}

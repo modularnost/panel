@@ -13,10 +13,10 @@ import (
 )
 
 const catalogFixture = `{"schema_version":1,"modules":[{
-	"id":"metrics","title":"Metrics","summary":"Historical metrics","maintainer":"Modularnost",
-	"source_url":"https://example.org/metrics","requires":{"contract":3,"min_panel_version":"0.7.0"},
-	"permissions":["stats:read"],"install":{"kind":"swarm_service","version":"0.4.0",
-	"image":"ghcr.io/modularnost/metrics-module@sha256:5ad2ee64fa1c76ac720162f914d16e595b23053ede126d39ac2e27c21a189c61",
+	"id":"metrics","name":"metrics","title":"Metrics","summary":"Historical metrics","maintainer":"Modularnost",
+	"source_url":"https://example.org/metrics","requires":{"contract":4,"min_panel_version":"0.7.0"},
+	"permissions":{"required":["stats:read"],"optional":[]},"install":{"kind":"swarm_service","version":"0.4.1",
+	"image":"ghcr.io/modularnost/metrics-module@sha256:825f05412a7fb3049a0f5d7ee5d484f5c66804eaef1f163cdd2d76521d8d9035",
 	"data_volume":{"mount_path":"/data"}}
 }]}`
 
@@ -24,14 +24,17 @@ func TestCatalogValidation(t *testing.T) {
 	for _, test := range []struct{ old, new string }{
 		{`"schema_version":1`, `"schema_version":2`},
 		{`"id":"metrics"`, `"id":"bad/name"`},
+		{`"name":"metrics"`, `"name":" "`},
+		{`"optional":[]`, `"optional":["stats:read"]`},
+		{`"optional":[]`, `"optional":null`},
 		{`"title":"Metrics"`, `"title":" "`},
 		{`"summary":"Historical metrics"`, `"summary":" "`},
 		{`"maintainer":"Modularnost"`, `"maintainer":" "`},
-		{`"requires":{"contract":3`, `"docs_url":"http://example.org/docs","requires":{"contract":3`},
-		{`"contract":3`, `"contract":0`},
+		{`"requires":{"contract":4`, `"docs_url":"http://example.org/docs","requires":{"contract":4`},
+		{`"contract":4`, `"contract":0`},
 		{`"min_panel_version":"0.7.0"`, `"min_panel_version":"v0.7.0"`},
 		{`"/data"`, `"/data/../other"`},
-		{`"0.4.0"`, `"0.4"`},
+		{`"0.4.1"`, `"0.4"`},
 		{`["stats:read"]`, `null`},
 		{`"stats:read"`, `"stats/read"`},
 		{`"stats:read"`, `"stats:read","stats:read"`},
@@ -60,7 +63,7 @@ func TestCatalogValidation(t *testing.T) {
 		t.Fatal("wrong compatibility")
 	}
 	edited := e
-	edited.Install.Version = "0.4.1"
+	edited.Install.Version = "0.4.2"
 	if edited.Revision() == e.Revision() {
 		t.Fatal("install changes must invalidate confirmations")
 	}
@@ -73,7 +76,7 @@ func TestCatalogManualInstall(t *testing.T) {
 	}
 	entry := entries[0]
 	entry.DocsURL = "https://example.org/docs"
-	entry.Permissions = []string{}
+	entry.Permissions = Permissions{Required: []string{}, Optional: []string{}}
 	entry.Screenshots = []CatalogScreenshot{{Path: "screenshots/metrics/dashboard.png", Alt: "Dashboard"}}
 	const instructions = "https://example.org/install"
 	for _, tt := range []struct {
@@ -101,9 +104,9 @@ func TestCatalogManualInstall(t *testing.T) {
 
 func TestCatalogSkipsUnsupportedInstallKinds(t *testing.T) {
 	const builder = `{
-		"id":"builder","title":"Builder","summary":"Builds and deploys apps","maintainer":"Modularnost",
-		"source_url":"https://example.org/builder","requires":{"contract":3},
-		"permissions":["service:create"],"install":{"kind":"future_stack","bundle":{"version":1}}
+		"id":"builder","name":"builder","title":"Builder","summary":"Builds and deploys apps","maintainer":"Modularnost",
+		"source_url":"https://example.org/builder","requires":{"contract":4},
+		"permissions":{"required":["service:create"],"optional":[]},"install":{"kind":"future_stack","bundle":{"version":1}}
 	}`
 	body := strings.TrimSuffix(catalogFixture, "]}") + "," + builder + "]}"
 	entries, err := decodeCatalog([]byte(body))
@@ -120,10 +123,10 @@ func TestCatalogSkipsUnsupportedInstallKinds(t *testing.T) {
 
 func TestCatalogSwarmStack(t *testing.T) {
 	const entry = `{"schema_version":1,"modules":[{
-		"id":"builder","title":"Builder","summary":"Builds and deploys apps","maintainer":"Modularnost",
-		"source_url":"https://github.com/modularnost/builder_module","requires":{"contract":3},
-		"permissions":["service:read","service:create"],"install":{"kind":"swarm_stack","version":"0.1.0",
-		"image":"ghcr.io/modularnost/builder-module@sha256:5ad2ee64fa1c76ac720162f914d16e595b23053ede126d39ac2e27c21a189c61"}
+		"id":"builder","name":"builder","title":"Builder","summary":"Builds and deploys apps","maintainer":"Modularnost",
+		"source_url":"https://github.com/modularnost/builder_module","requires":{"contract":4},
+		"permissions":{"required":["service:read","service:create","service:image:update"],"optional":[]},"install":{"kind":"swarm_stack","version":"0.1.0",
+		"image":"ghcr.io/modularnost/builder-module@sha256:f718e8bbed1b962585084dd0852ea96bbdcf2b8b9440f5db883ead841a747b4a"}
 	}]}`
 	entries, err := decodeCatalog([]byte(entry))
 	if err != nil || len(entries) != 1 || entries[0].Install.Kind != CatalogSwarmStack {

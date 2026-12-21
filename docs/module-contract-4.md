@@ -1,8 +1,8 @@
 # Module contract 4
 
-**Status: Accepted, pending implementation.**
+**Status: Accepted. Candidate under verification.**
 
-[Contract 3](modules.md) remains in effect until cutover. Unchanged HTTP, authentication and UI rules carry forward. Ship the panel, examples, Builder, Metrics and catalog together. Drop contract 3 and its aliases at cutover. Preserve user data.
+Contract 3 remains in distribution until [cutover](contract-4-cutover.md). Unchanged HTTP, authentication and UI rules carry forward. Ship the panel, examples, Builder, Metrics and catalog together. Drop contract 3 and its aliases at cutover. Preserve user data.
 
 ## Discovery and access
 
@@ -62,4 +62,4 @@ Modules declare event types and titles in manifest `events`. Under `/internal`, 
 
 ## Verification
 
-Publish OpenAPI for the module API and JSON Schemas for manifests and UI documents. Validate examples and check specification drift in CI.
+See the [author guide](modules.md) and [published schemas](../api/modules/). CI checks specification drift and validates both examples.

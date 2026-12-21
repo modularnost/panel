@@ -74,8 +74,8 @@ func (c *Client) Services(ctx context.Context) ([]Service, error) {
 	return c.listServices(ctx, nil)
 }
 
-func (c *Client) ServicesWithLabel(ctx context.Context, key, value string) ([]Service, error) {
-	return c.listServices(ctx, make(client.Filters).Add("label", key+"="+value))
+func (c *Client) ServicesWithLabel(ctx context.Context, key string) ([]Service, error) {
+	return c.listServices(ctx, make(client.Filters).Add("label", key))
 }
 
 func (c *Client) listServices(ctx context.Context, filters client.Filters) ([]Service, error) {
@@ -221,11 +221,13 @@ type Deploy struct {
 
 // ForceUpdate redeploys a service, re-pulling its image from the registry.
 func (c *Client) ForceUpdate(ctx context.Context, nameOrID string, auth RegistryAuth) (Deploy, error) {
-	return c.updateSpec(ctx, nameOrID, auth, func(spec *swarm.ServiceSpec, img string) {
-		// Drop the digest pin, or the daemon won't go to the registry for a new image.
-		spec.TaskTemplate.ContainerSpec.Image = img
-		spec.TaskTemplate.ForceUpdate++
-	})
+	return c.updateSpec(ctx, nameOrID, false, auth, forceUpdate)
+}
+
+func forceUpdate(spec *swarm.ServiceSpec, img string) {
+	// Drop the digest pin so the daemon resolves the image again.
+	spec.TaskTemplate.ContainerSpec.Image = img
+	spec.TaskTemplate.ForceUpdate++
 }
 
 // UpdateImage moves a service to another tag of the same repository. The
@@ -235,10 +237,14 @@ func (c *Client) UpdateImage(ctx context.Context, nameOrID, tag string) (Deploy,
 	return c.moveToTag(ctx, nameOrID, tag, swarm.UpdateOrderStopFirst, nil)
 }
 
-// RollOut is UpdateImage for a service that may run two versions at once: the
-// new task starts before the old one stops, so a healthy service stays up.
-func (c *Client) RollOut(ctx context.Context, nameOrID, tag string, auth RegistryAuth) (Deploy, error) {
-	return c.moveToTag(ctx, nameOrID, tag, swarm.UpdateOrderStartFirst, auth)
+var ErrServiceGone = errors.New("service ID no longer exists")
+
+// DeployByID redeploys the current image or rolls out a new tag, starting new tasks first.
+func (c *Client) DeployByID(ctx context.Context, id, tag string, auth RegistryAuth) (Deploy, error) {
+	if tag == "" {
+		return c.updateSpec(ctx, id, true, auth, forceUpdate)
+	}
+	return c.updateSpec(ctx, id, true, auth, changeImage(tag, swarm.UpdateOrderStartFirst))
 }
 
 // Rollback moves a service back to a previously running image or tag.
@@ -247,7 +253,11 @@ func (c *Client) Rollback(ctx context.Context, nameOrID, image string) (Deploy, 
 }
 
 func (c *Client) moveToTag(ctx context.Context, nameOrID, tag string, order swarm.UpdateOrder, auth RegistryAuth) (Deploy, error) {
-	return c.updateSpec(ctx, nameOrID, auth, func(spec *swarm.ServiceSpec, img string) {
+	return c.updateSpec(ctx, nameOrID, false, auth, changeImage(tag, order))
+}
+
+func changeImage(tag string, order swarm.UpdateOrder) func(*swarm.ServiceSpec, string) {
+	return func(spec *swarm.ServiceSpec, img string) {
 		spec.TaskTemplate.ContainerSpec.Image = targetImage(img, tag)
 		spec.UpdateConfig = &swarm.UpdateConfig{
 			Parallelism:   1,
@@ -255,7 +265,7 @@ func (c *Client) moveToTag(ctx context.Context, nameOrID, tag string, order swar
 			FailureAction: swarm.UpdateFailureActionRollback,
 			Monitor:       30 * time.Second,
 		}
-	})
+	}
 }
 
 func targetImage(current, tag string) string {
@@ -311,12 +321,16 @@ type RegistryAuth func(image string, labels map[string]string) (string, error)
 
 // updateSpec applies change to the service's spec. It passes the image without
 // its digest pin to change.
-func (c *Client) updateSpec(ctx context.Context, nameOrID string, auth RegistryAuth, change func(spec *swarm.ServiceSpec, img string)) (Deploy, error) {
+func (c *Client) updateSpec(ctx context.Context, nameOrID string, exactID bool, auth RegistryAuth, change func(spec *swarm.ServiceSpec, img string)) (Deploy, error) {
 	var d Deploy
 	// Swarm bumps the service version itself while tasks converge, and then
 	// ServiceUpdate fails with "update out of sequence". Re-inspect and retry.
 	for attempt := range 3 {
 		s, err := c.service(ctx, nameOrID)
+		// Docker can resolve a deleted ID as a name on any retry.
+		if exactID && (errdefs.IsNotFound(err) || (err == nil && s.ID != nameOrID)) {
+			return d, ErrServiceGone
+		}
 		if err != nil {
 			return d, err
 		}

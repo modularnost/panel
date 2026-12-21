@@ -19,7 +19,7 @@ import (
 // panel draws. Its text is only text; what the panel keeps in check here is the
 // size of it, not what it says.
 const (
-	UIVersion        = 1
+	UIVersion        = 2
 	MaxDocumentBytes = 1 << 20
 	MaxBlocks        = 200
 	MaxSeries        = 8
@@ -61,6 +61,15 @@ func ParseDocument(r io.Reader) (Document, error) {
 	for i, b := range d.Blocks {
 		if t, _ := b["type"].(string); t == "" {
 			return Document{}, fmt.Errorf("block %d has no type", i)
+		}
+		if b["type"] == "form" {
+			fields, _ := b["fields"].([]any)
+			for _, raw := range fields {
+				field, _ := raw.(map[string]any)
+				if field["type"] == "password" {
+					delete(field, "value")
+				}
+			}
 		}
 		if err := checkChart(b); err != nil {
 			return Document{}, fmt.Errorf("block %d: %w", i, err)
@@ -149,38 +158,64 @@ func ActionPath(p string) (string, bool) {
 	return p, true
 }
 
-// Act sends what a button or a form carried to one of the module's actions and
-// returns the sentence it answered with, if any. A module that refuses answers
-// with a status other than 2xx and the reason as text.
-func (r *Registry) Act(ctx context.Context, m Module, action string, values map[string]string, v Viewer) (string, error) {
+type ActionResult struct {
+	Message  string            `json:"message"`
+	Refresh  bool              `json:"refresh,omitempty"`
+	Navigate *ActionNavigation `json:"navigate,omitempty"`
+	Error    *ActionValidation `json:"error,omitempty"`
+}
+
+type ActionNavigation struct {
+	Path string `json:"path"`
+}
+
+type ActionValidation struct {
+	Message string            `json:"message,omitempty"`
+	Fields  map[string]string `json:"fields"`
+}
+
+// Act forwards validated JSON fields to a module action.
+func (r *Registry) Act(ctx context.Context, m Module, action string, values map[string]any, v Viewer) (ActionResult, error) {
 	if values == nil {
-		values = map[string]string{}
+		values = map[string]any{}
 	}
 	body, err := json.Marshal(values)
 	if err != nil {
-		return "", err
+		return ActionResult{}, err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, m.BaseURL+action, bytes.NewReader(body))
 	if err != nil {
-		return "", err
+		return ActionResult{}, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	r.sign(req, m, v)
 	resp, err := r.http.Do(req)
 	if err != nil {
-		return "", err
+		return ActionResult{}, err
 	}
 	defer resp.Body.Close()
-	answer, _ := io.ReadAll(io.LimitReader(resp.Body, MaxActionAnswer))
-	if resp.StatusCode/100 != 2 {
-		if reason := strings.TrimSpace(string(answer)); reason != "" {
-			return "", errors.New(reason)
+
+	answer, err := io.ReadAll(io.LimitReader(resp.Body, MaxActionAnswer+1))
+	if err != nil || len(answer) > MaxActionAnswer {
+		return ActionResult{}, errors.New("invalid action response size")
+	}
+	var out ActionResult
+	if len(answer) > 0 {
+		if err := json.Unmarshal(answer, &out); err != nil {
+			return ActionResult{}, errors.New("invalid action response")
 		}
-		return "", fmt.Errorf("the action returned %s", resp.Status)
 	}
-	var out struct {
-		Message string `json:"message"`
+	if out.Error != nil && (resp.StatusCode/100 == 2 || resp.StatusCode == 400 || resp.StatusCode == 422) {
+		return ActionResult{Error: out.Error}, nil
 	}
-	_ = json.Unmarshal(answer, &out)
-	return out.Message, nil
+	if resp.StatusCode/100 != 2 {
+		return ActionResult{}, fmt.Errorf("the action returned %s", resp.Status)
+	}
+	if out.Navigate != nil {
+		p := out.Navigate.Path
+		if _, ok := m.UIPage(p); !ok || !strings.HasPrefix(p, "/") || ambiguousPath(p) || path.Clean(p) != p {
+			return ActionResult{}, errors.New("invalid module navigation")
+		}
+	}
+	return out, nil
 }

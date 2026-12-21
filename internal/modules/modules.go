@@ -2,9 +2,7 @@
 //
 // A module is a separate service in Swarm, marked with labels:
 //
-//	panel.module=true
-//	panel.module.name=<name>
-//	panel.module.version=<semver>
+//	panel.module=<id>
 //	panel.module.port=<port>   (optional, defaults to 8080)
 //
 // The core talks to it over HTTP inside the overlay network; a module has no
@@ -22,6 +20,7 @@ import (
 	"log"
 	"net/http"
 	"path"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -34,15 +33,29 @@ import (
 )
 
 const (
-	LabelEnabled      = "panel.module"
-	LabelName         = "panel.module.name"
-	LabelVersion      = "panel.module.version"
+	LabelID           = "panel.module"
 	LabelPort         = "panel.module.port"
 	LabelPullRegistry = "panel.module.pull-registry"
 )
 
 // ContractVersion is the manifest format this core understands.
-const ContractVersion = 3
+const ContractVersion = 4
+
+var moduleID = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
+
+func ValidID(id string) bool { return moduleID.MatchString(id) }
+
+func ValidPort(port string) bool {
+	_, err := strconv.ParseUint(port, 10, 16)
+	return err == nil && port[0] != '0'
+}
+
+type Permissions struct {
+	Required []string `json:"required"`
+	Optional []string `json:"optional"`
+}
+
+func (p Permissions) All() []string { return slices.Concat(p.Required, p.Optional) }
 
 // The places a module may put something in. A slot the core does not know is
 // ignored, so a newer module does not break an older core.
@@ -57,8 +70,8 @@ type Manifest struct {
 	Name          string         `json:"name"`
 	Version       string         `json:"version"`
 	Contributions []Contribution `json:"contributions"`
-	// Permissions is what the module may ask the core for, e.g. "service:read".
-	Permissions []string `json:"permissions"`
+	Description   string         `json:"description,omitempty"`
+	Permissions   Permissions    `json:"permissions"`
 }
 
 // Contribution is one thing a module adds to the panel.
@@ -76,6 +89,21 @@ func ambiguousPath(p string) bool {
 	return strings.ContainsAny(p, "?#\\%;") || strings.IndexFunc(p, unicode.IsControl) >= 0
 }
 
+func (p Permissions) contains(perm string) bool {
+	return slices.Contains(p.Required, perm) || slices.Contains(p.Optional, perm)
+}
+
+func (p Permissions) validate() error {
+	seen := map[string]bool{}
+	for _, perm := range p.All() {
+		if !catalogPerm.MatchString(perm) || seen[perm] {
+			return fmt.Errorf("invalid or duplicate permission %q", perm)
+		}
+		seen[perm] = true
+	}
+	return nil
+}
+
 // validate skips unknown slots for compatibility and rejects the whole manifest
 // if a contribution to a known slot is invalid.
 func (m *Manifest) validate() error {
@@ -84,6 +112,13 @@ func (m *Manifest) validate() error {
 		return fmt.Errorf(`the manifest has no "contract": %d, see docs/modules.md`, ContractVersion)
 	case m.Contract != ContractVersion:
 		return fmt.Errorf("the manifest is contract %d, this panel understands %d", m.Contract, ContractVersion)
+	case strings.TrimSpace(m.Name) == "":
+		return fmt.Errorf("manifest requires a display name")
+	case strings.TrimSpace(m.Version) == "":
+		return fmt.Errorf("manifest requires a version")
+	}
+	if err := m.Permissions.validate(); err != nil {
+		return err
 	}
 	known := m.Contributions[:0]
 	roles := make(map[string]string)
@@ -170,13 +205,27 @@ type Module struct {
 	Requested    []string
 	Approved     []string
 	Pending      []string
-	effective    []string
+	Granted      []string
+	Denied       []string
 	State        string
 	Err          string // why it is not ready
 	LabelError   string
 	CatalogError string
-	serviceID    string
+	Digest       string
+	ServiceID    string
 	approval     *catalogApproval
+}
+
+// InstallationID survives task restarts but changes when Swarm recreates the service.
+func (m Module) InstallationID() string {
+	if m.ServiceID == "" {
+		return m.Name
+	}
+	return m.Name + ":" + m.ServiceID
+}
+
+func (m Module) StorageOwner() store.ModuleOwner {
+	return store.ModuleOwner{Name: m.Name, ServiceID: m.ServiceID, Digest: m.Digest, Catalog: m.CatalogManaged()}
 }
 
 func (m Module) OK() bool { return m.Err == "" }
@@ -195,7 +244,7 @@ func classify(running, desired uint64, failure string, fetch error) (state, msg 
 }
 
 func (m Module) Has(perm string) bool {
-	return slices.Contains(m.effective, perm)
+	return slices.Contains(m.Granted, perm)
 }
 
 func (m Module) CatalogManaged() bool {
@@ -326,7 +375,7 @@ func (r *Registry) discover(ctx context.Context, pinned []Module) ([]Module, err
 		}
 		return mods, nil
 	}
-	svcs, err := r.dk.ServicesWithLabel(ctx, LabelEnabled, "true")
+	svcs, err := r.dk.ServicesWithLabel(ctx, LabelID)
 	if err != nil {
 		return nil, err
 	}
@@ -336,24 +385,17 @@ func (r *Registry) discover(ctx context.Context, pinned []Module) ([]Module, err
 func (r *Registry) discoverServices(ctx context.Context, svcs []docker.Service) ([]Module, error) {
 	names := make(map[string]int)
 	for _, sv := range svcs {
-		if sv.Labels[LabelEnabled] == "true" {
-			name := sv.Labels[LabelName]
-			if name == "" {
-				name = sv.Name
-			}
-			names[strings.ToLower(name)]++
+		if id, ok := sv.Labels[LabelID]; ok {
+			names[id]++
 		}
 	}
 	mods := make([]Module, 0, len(svcs))
 	var wg sync.WaitGroup
 	slots := make(chan struct{}, maxManifestRequests)
 	for _, sv := range svcs {
-		if sv.Labels[LabelEnabled] != "true" {
+		name, ok := sv.Labels[LabelID]
+		if !ok {
 			continue
-		}
-		name := sv.Labels[LabelName]
-		if name == "" {
-			name = sv.Name
 		}
 		port := sv.Labels[LabelPort]
 		if port == "" {
@@ -361,20 +403,24 @@ func (r *Registry) discoverServices(ctx context.Context, svcs []docker.Service) 
 		}
 		m := Module{
 			Name:         name,
-			Version:      sv.Labels[LabelVersion],
 			Service:      sv.Name,
 			PullRegistry: sv.Labels[LabelPullRegistry],
-			serviceID:    sv.ID,
+			ServiceID:    sv.ID,
+			Digest:       sv.Digest,
 		}
-		if _, err := strconv.ParseUint(port, 10, 16); err != nil || port[0] == '0' {
+		if !ValidID(name) {
+			m.LabelError = LabelID + " must match " + moduleID.String()
+		} else if !ValidPort(port) {
 			m.LabelError = LabelPort + " must be a decimal port in the range 1–65535 without leading zeros"
+		}
+		if m.LabelError != "" {
 			m.State, m.Err = StateError, m.LabelError
 			mods = append(mods, m)
 			continue
 		}
 		m.BaseURL = "http://" + sv.Name + ":" + port
-		if names[strings.ToLower(name)] > 1 {
-			m.State, m.Err = StateError, "multiple services use this module name"
+		if names[name] > 1 {
+			m.State, m.Err = StateError, "multiple services use this module ID"
 			mods = append(mods, m)
 			continue
 		}
@@ -405,27 +451,38 @@ func (r *Registry) discoverServices(ctx context.Context, svcs []docker.Service) 
 	return mods, nil
 }
 
+// A catalog override only applies to this installation and approved image.
+func (m Module) ApprovalKey() string {
+	if m.approval != nil {
+		return "catalog:" + m.ServiceID + ":" + m.Name + ":" + m.approval.Image
+	}
+	return strings.ToLower(m.InstallationID())
+}
+
 func (r *Registry) loadPermissions(ctx context.Context, m *Module) {
-	m.Requested = slices.Compact(slices.Sorted(slices.Values(m.Manifest.Permissions)))
-	switch {
-	case m.approval != nil:
-		if m.OK() {
-			m.Approved = slices.Compact(slices.Sorted(slices.Values(m.approval.Permissions)))
-		}
-	case r.approvals != nil:
-		approved, err := r.approvals.GetModuleApproval(ctx, strings.ToLower(m.Name))
+	p := m.Manifest.Permissions
+	m.Requested = slices.Compact(slices.Sorted(slices.Values(p.All())))
+	m.Granted, m.Pending, m.Denied = nil, nil, nil
+	if r.approvals != nil {
+		approved, err := r.approvals.GetModuleApproval(ctx, m.ApprovalKey())
 		if err != nil {
 			log.Printf("module %s: %v", m.Name, err)
-			approved = nil
+			approved = []string{}
 		}
 		m.Approved = approved
 	}
-	m.effective, m.Pending = nil, nil
+	// No override means the install approval covers required permissions only.
+	if m.approval != nil && m.Approved == nil && m.OK() {
+		m.Approved = slices.Sorted(slices.Values(p.Required))
+	}
 	for _, perm := range m.Requested {
-		if slices.Contains(m.Approved, perm) {
-			m.effective = append(m.effective, perm)
-		} else {
+		switch {
+		case slices.Contains(m.Approved, perm) && (m.approval == nil || m.approval.Permissions.contains(perm)):
+			m.Granted = append(m.Granted, perm)
+		case slices.Contains(p.Required, perm):
 			m.Pending = append(m.Pending, perm)
+		default:
+			m.Denied = append(m.Denied, perm)
 		}
 	}
 }
@@ -443,10 +500,7 @@ func (r *Registry) loadManifest(ctx context.Context, m *Module, sv docker.Servic
 		}
 	} else {
 		m.State = StateReady
-		if m.Version == "" {
-			// The version label is optional; the manifest always has one.
-			m.Version = m.Manifest.Version
-		}
+		m.Version = m.Manifest.Version
 	}
 }
 
@@ -477,14 +531,11 @@ func (r *Registry) fetchManifest(ctx context.Context, m *Module) error {
 	if err := json.Unmarshal(body, &m.Manifest); err != nil {
 		return fmt.Errorf("the manifest is not valid: %w", err)
 	}
-	if err := m.Manifest.validate(); err != nil {
-		return err
-	}
 	if err := m.verifyApprovedManifest(); err != nil {
 		m.CatalogError = err.Error()
 		return err
 	}
-	return nil
+	return m.Manifest.validate()
 }
 
 // Refresh keeps discovery running with nobody watching, so scheduled modules

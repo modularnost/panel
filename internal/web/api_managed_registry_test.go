@@ -22,9 +22,9 @@ func (f catalogTestTransport) RoundTrip(r *http.Request) (*http.Response, error)
 func managedRegistryFixture(t *testing.T) (*Server, ManagedRegistryPlan) {
 	t.Helper()
 	entry := modules.CatalogEntry{
-		ID: "builder", Title: "Builder", Summary: "Build images", Maintainer: "Example",
+		ID: "builder", Name: "builder", Title: "Builder", Summary: "Build images", Maintainer: "Example",
 		SourceURL: "https://example.test/builder", Requires: modules.CatalogRequirement{Contract: modules.ContractVersion},
-		Permissions: []string{}, Install: modules.CatalogInstall{
+		Permissions: modules.Permissions{Required: []string{"service:read", "service:create", "service:image:update"}, Optional: []string{}}, Install: modules.CatalogInstall{
 			Kind: modules.CatalogSwarmStack, Version: "1.0.0", Image: "ghcr.io/example/builder@sha256:" + strings.Repeat("a", 64),
 		},
 	}

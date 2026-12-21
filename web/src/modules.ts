@@ -21,7 +21,8 @@ export function permissionDescription(permission: string) {
   switch (permission) {
     case "stats:read": return "Read resource statistics";
     case "service:read": return "Read Swarm services";
-    case "service:update": return "Redeploy Swarm services";
+    case "service:image:update": return "Update images of services created by this module";
+    case "service:redeploy": return "Redeploy Swarm services";
     case "service:create": return "Create Swarm services";
     default: return permission;
   }
@@ -51,8 +52,7 @@ export function serviceTabs(modules: Module[] | undefined, role: string | undefi
 // serviceContext is what a service tab is told about its service. A module
 // takes it as a convenience, not as proof: anybody can write that query.
 export function serviceContext(s: Service): string {
-  const q = new URLSearchParams({ service: s.name, id: s.id });
-  if (s.stack) q.set("stack", s.stack);
+  const q = new URLSearchParams({ name: s.name, id: s.id, stack: s.stack ?? "" });
   return `?${q}`;
 }
 

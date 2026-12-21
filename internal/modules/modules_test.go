@@ -42,7 +42,7 @@ func TestDiscoverySurvivesStartingCallerCancellation(t *testing.T) {
 				http.Error(w, err.Error(), http.StatusInternalServerError)
 				return
 			}
-			_, _ = fmt.Fprintf(w, `[{"ID":"module-id","Spec":{"Name":%q,"Labels":{"panel.module":"true","panel.module.name":"hello","panel.module.port":%q},"TaskTemplate":{"ContainerSpec":{"Image":"hello:0.1.0"}}}}]`, strings.TrimSuffix(r.Host, ":"+port), port)
+			_, _ = fmt.Fprintf(w, `[{"ID":"module-id","Spec":{"Name":%q,"Labels":{"panel.module":"hello","panel.module.port":%q},"TaskTemplate":{"ContainerSpec":{"Image":"hello:0.1.0"}}}}]`, strings.TrimSuffix(r.Host, ":"+port), port)
 		case "/v1.40/tasks":
 			_, _ = io.WriteString(w, `[]`)
 		case "/manifest":
@@ -51,7 +51,7 @@ func TestDiscoverySurvivesStartingCallerCancellation(t *testing.T) {
 			}
 			select {
 			case <-release:
-				_, _ = io.WriteString(w, `{"contract":3,"name":"hello","version":"0.1.0"}`)
+				_, _ = io.WriteString(w, `{"contract":4,"name":"hello","version":"0.1.0"}`)
 			case <-r.Context().Done():
 			}
 		default:
@@ -156,11 +156,11 @@ func TestDiscoverModulePort(t *testing.T) {
 			r.http.Transport = moduleTransport(func(req *http.Request) (*http.Response, error) {
 				hosts = append(hosts, req.URL.Host)
 				rec := httptest.NewRecorder()
-				_, _ = io.WriteString(rec, `{"contract":3}`)
+				_, _ = io.WriteString(rec, `{"contract":4,"name":"Hello","version":"1"}`)
 				return rec.Result(), nil
 			})
 			mods, err := r.discoverServices(t.Context(), []docker.Service{{
-				Name: "hello_module", Labels: map[string]string{LabelEnabled: "true", LabelPort: tc.label},
+				Name: "hello_module", Labels: map[string]string{LabelID: "hello", LabelPort: tc.label},
 			}})
 			if err != nil || len(mods) != 1 {
 				t.Fatalf("discovered %d modules, error %v", len(mods), err)
@@ -183,9 +183,40 @@ func TestDiscoverModulePort(t *testing.T) {
 	}
 }
 
+func TestContract4Discovery(t *testing.T) {
+	r := NewRegistry(nil, "secret", nil)
+	r.http.Transport = moduleTransport(func(req *http.Request) (*http.Response, error) {
+		if req.URL.Host != "worker:8080" || req.Header.Get("X-Panel-Module") != "my-id" {
+			t.Errorf("unexpected discovery request to %s for %q", req.URL.Host, req.Header.Get("X-Panel-Module"))
+		}
+		rec := httptest.NewRecorder()
+		io.WriteString(rec, `{"contract":4,"name":"New display name","version":"2","permissions":{"required":["stats:read"],"optional":["service:read"]}}`)
+		return rec.Result(), nil
+	})
+	for _, id := range []string{"my-id", "Bad", "0abc", "", "a_b", strings.Repeat("x", 64), "duplicate"} {
+		svcs := []docker.Service{{Name: "worker", Labels: map[string]string{"panel.module": id}}}
+		if id == "duplicate" {
+			svcs = append(svcs, docker.Service{Name: "other", Labels: svcs[0].Labels})
+		}
+		mods, err := r.discoverServices(t.Context(), svcs)
+		if err != nil || len(mods) != len(svcs) {
+			t.Fatalf("%q: %v, %v", id, mods, err)
+		}
+		for _, m := range mods {
+			if id == "my-id" {
+				if !m.OK() || m.Name != id || m.Manifest.Name != "New display name" || m.Version != "2" || len(m.Requested) != 2 {
+					t.Errorf("%+v", m)
+				}
+			} else if m.OK() {
+				t.Errorf("accepted %q", id)
+			}
+		}
+	}
+}
+
 func TestManifestSizeLimit(t *testing.T) {
 	const limit = 64 << 10
-	const manifest = `{"contract":3}`
+	const manifest = `{"contract":4,"name":"Hello","version":"1"}`
 	for _, tc := range []struct {
 		name string
 		size int
@@ -316,7 +347,7 @@ func TestTokenAndPermissions(t *testing.T) {
 		t.Fatal("token does not depend on the secret")
 	}
 
-	m := Module{Manifest: Manifest{Permissions: []string{"service:read"}}, Approved: []string{"service:read"}}
+	m := Module{Manifest: Manifest{Permissions: Permissions{Required: []string{"service:read"}}}, Approved: []string{"service:read"}}
 	r.loadPermissions(t.Context(), &m)
 	if !m.Has("service:read") || m.Has("service:update") {
 		t.Fatal("permission check is lying")
@@ -329,7 +360,7 @@ func TestManifestFetchCarriesTheToken(t *testing.T) {
 	var gotName, gotToken string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotName, gotToken = r.Header.Get("X-Panel-Module"), r.Header.Get("X-Panel-Token")
-		w.Write([]byte(`{"contract":3,"name":"hello","version":"0.1.0"}`))
+		w.Write([]byte(`{"contract":4,"name":"hello","version":"0.1.0"}`))
 	}))
 	defer srv.Close()
 

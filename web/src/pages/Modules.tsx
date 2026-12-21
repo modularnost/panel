@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, Outlet } from "react-router";
 import { api, call, retryableQueryError } from "../api/client";
+import type { RetainedModule } from "../api/generated";
 import { RefreshWarning } from "../components/RefreshWarning";
 import { atLeast, useMe } from "../auth";
 import { moduleCatalogQuery, modulePath, permissionDescription, slot } from "../modules";
@@ -54,8 +55,8 @@ export function InstalledModules() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["modules"] }),
   });
   const changePermissions = useMutation({
-    mutationFn: ({ name, approve }: { name: string; approve: boolean }) =>
-      approve ? call(api.approveModulePermissions(name, {})) : call(api.revokeModulePermissions(name)),
+    mutationFn: ({ name, permissions }: { name: string; permissions?: string[] }) =>
+      permissions ? call(api.approveModulePermissions(name, { permissions })) : call(api.revokeModulePermissions(name)),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["modules"] }),
   });
 
@@ -81,7 +82,7 @@ export function InstalledModules() {
             const serviceTabs = slot([m], "service.tab", me.data?.role)
               .map(({ contribution }) => contribution.title).join(", ");
             const summary = entries?.find((entry) => entry.id.toLowerCase() === m.name.toLowerCase())?.summary;
-            const title = nav?.title || m.name;
+            const title = m.display_name || nav?.title || m.name;
             const issue = m.error || (m.state === "starting" ? "Waiting for Swarm replicas" : "Module is not responding");
             const service = `/services/${encodeURIComponent(m.service)}`;
             return (
@@ -93,7 +94,7 @@ export function InstalledModules() {
                 {!m.ok && <p className={m.state === "starting" ? "muted" : "error"}>{issue}</p>}
                 {summary ? <p>{summary}</p> : serviceTabs && <p>Service tabs: {serviceTabs}</p>}
                 {m.pending_permissions.length > 0 && (
-                  <p>Permissions waiting for approval: {m.pending_permissions.map(permissionDescription).join(", ")}</p>
+                  <p>Required permissions awaiting approval: {m.pending_permissions.map(permissionDescription).join(", ")}</p>
                 )}
                 {m.approved_permissions.length > 0 && (
                   <p>Approved permissions: {m.approved_permissions.map(permissionDescription).join(", ")}</p>
@@ -101,6 +102,8 @@ export function InstalledModules() {
                 <details className="module-details">
                   <summary><Icon name="chevron_right" size={18} />Module details</summary>
                   <dl>
+                    <dt>Module ID</dt>
+                    <dd><code>{m.name}</code></dd>
                     {m.version && <>
                       <dt>Installed version</dt>
                       <dd>{m.version}</dd>
@@ -119,17 +122,33 @@ export function InstalledModules() {
                   <footer className="module-actions">
                     {nav && <LinkButton to={modulePath(m.name, nav.path)}>Open {nav.title}</LinkButton>}
                     {!m.ok && <LinkButton variant="tonal" to={`${service}/logs`}>View service logs</LinkButton>}
-                    {admin && !m.catalog_managed && m.pending_permissions.length > 0 && (
-                      <Button
-                        variant="tonal"
-                        aria-label={`Approve permissions for ${title}`}
-                        disabled={changePermissions.isPending}
-                        onClick={() => changePermissions.mutate({ name: m.name, approve: true })}
+                    {admin && m.ok && (m.pending_permissions.length > 0 || m.optional_permissions.length > 0) && (
+                      <form
+                        key={JSON.stringify([m.required_permissions, m.optional_permissions, m.approved_permissions])}
+                        onSubmit={event => {
+                          event.preventDefault();
+                          const selected = new FormData(event.currentTarget).getAll("optional").map(String);
+                          changePermissions.mutate({ name: m.name, permissions: [...m.required_permissions, ...selected] });
+                        }}
                       >
-                        Approve
-                      </Button>
+                        {m.optional_permissions.length > 0 && (
+                          <fieldset disabled={changePermissions.isPending}>
+                            <legend>Optional permissions</legend>
+                            {m.optional_permissions.map(permission => (
+                              <label key={permission}>
+                                <input type="checkbox" name="optional" value={permission}
+                                  defaultChecked={m.approved_permissions.includes(permission)} />
+                                {permissionDescription(permission)}
+                              </label>
+                            ))}
+                          </fieldset>
+                        )}
+                        <Button type="submit" variant="tonal" disabled={changePermissions.isPending}>
+                          {m.pending_permissions.length ? "Approve permissions" : "Save permissions"}
+                        </Button>
+                      </form>
                     )}
-                    {admin && !m.catalog_managed && m.approved_permissions.length > 0 && (
+                    {admin && m.approved_permissions.length > 0 && (
                       <Button
                         variant="text"
                         aria-label={`Revoke permissions for ${title}`}
@@ -140,7 +159,7 @@ export function InstalledModules() {
                             message: "The module will lose access to its approved permissions.",
                             action: "Revoke",
                             danger: true,
-                          })) changePermissions.mutate({ name: m.name, approve: false });
+                          })) changePermissions.mutate({ name: m.name });
                         }}
                       >
                         Revoke
@@ -154,7 +173,7 @@ export function InstalledModules() {
                         onClick={async () =>
                           (await confirm({
                             title: `Remove ${title}?`,
-                            message: "Its service is stopped; the image and its data stay.",
+                            message: "The service will be removed. The image, volumes, settings and secrets stay.",
                             action: "Remove",
                             danger: true,
                           })) && uninstall.mutate(m.name)
@@ -170,6 +189,62 @@ export function InstalledModules() {
           })}
         </div>
       )}
+      {admin && <RetainedModuleData />}
     </>
+  );
+}
+
+export function RetainedModuleData() {
+  const { confirm } = useDialogs();
+  const client = useQueryClient();
+  const retained = useQuery({
+    queryKey: ["modules", "retained"],
+    queryFn: () => call(api.listRetainedModules()),
+  });
+  const change = useMutation({
+    mutationFn: ({ item, action }: { item: RetainedModule; action: "restore" | "purge" }) =>
+      call(api.manageModuleData(item.name, item.service_id, {
+        action, confirm: item.service_id, target_id: action === "restore" ? item.target_id : undefined,
+      })),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["modules"] }),
+  });
+  if (retained.isError) return <p role="alert">{retained.error.message}</p>;
+  if (!retained.data?.length) return null;
+  return (
+    <section>
+      <h2>Retained module data</h2>
+      {change.isError && <p className="error" role="alert">{change.error.message}</p>}
+      <div className="module-grid">
+        {retained.data.map(item => (
+          <article className="module-card" key={`${item.name}:${item.service_id}`}>
+            <h2>{item.name}</h2>
+            <p>Removed service <code>{item.service_id}</code></p>
+            <p>{item.catalog ? "Catalog" : "Manual"} installation · {item.digest || "Unverified image"}</p>
+            {!item.target_id && <p>{item.digest
+              ? "Reinstall the same image and module ID using the original installation method to restore."
+              : "Recovery requires a verified image digest."}</p>}
+            <footer className="module-actions">
+              {item.target_id && (
+                <Button variant="tonal" disabled={change.isPending} onClick={async () => {
+                  if (await confirm({
+                    title: `Restore data for ${item.name}?`,
+                    message: `Move settings and secrets to service ${item.target_id}. Existing data cannot be overwritten.`,
+                    action: "Restore",
+                  })) change.mutate({ item, action: "restore" });
+                }}>Restore</Button>
+              )}
+              <Button variant="text" disabled={change.isPending} onClick={async () => {
+                if (await confirm({
+                  title: `Delete retained data for ${item.name}?`,
+                  message: `Permanently delete settings and secrets for removed service ${item.service_id}. Docker volumes stay intact.`,
+                  action: "Delete permanently",
+                  danger: true,
+                })) change.mutate({ item, action: "purge" });
+              }}>Delete data</Button>
+            </footer>
+          </article>
+        ))}
+      </div>
+    </section>
   );
 }
