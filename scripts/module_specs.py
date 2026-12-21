@@ -49,7 +49,10 @@ grants = array(dict(string, pattern="^[a-z][a-z0-9_-]*(:[a-z][a-z0-9_-]*)+$"), u
 page = dict(string, pattern=r"^/(?!.*(?:[?#\\%;]|\.\.(?:/|$)|[\x00-\x1f])).*$")
 contribution = obj("slot title path", slot={"enum": ["nav", "service.tab", "services.action"]},
                    title=text, path=page, role={"enum": ["viewer", "operator", "admin"]}, match=labels)
+event_type = dict(string, pattern=r"^[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)*$", maxLength=96)
+declaration = obj("type title", type=event_type, title=text)
 manifest = obj("contract name version", contract={"const": contract}, name=text, version=text,
+               events=array(declaration, uniqueItems=True),
                description=string, permissions=obj(required=grants, optional=grants),
                contributions=array(contribution))
 publish("manifest.schema", {"$schema": dialect, **manifest})
@@ -87,6 +90,16 @@ publish("ui.schema", {"$schema": dialect, "$defs": {"field": {"oneOf": fields}},
 
 panel = json.loads((root / "api/openapi.json").read_text(encoding="utf-8"))["components"]["schemas"]
 schemas = {k: panel[k] for k in ("Service", "Redeploy", "Problem", "ProblemBody")}
+source = dict(string, pattern=r"^(core|module:[a-z][a-z0-9-]{0,62})$")
+payload = dict(type=event_type, schema_version=dict(integer, minimum=1, maximum=2147483647),
+               data={"type": "object"})
+schemas.update(
+    EventType=obj("type title source", type=event_type, title=text, source=source),
+    EventTypes=obj("items", items=array(ref("EventType"))),
+    PublishEvent=obj("type schema_version data", **payload),
+    Event=obj("id time source type schema_version data", id=dict(integer, minimum=1),
+              time=dict(string, format="date-time"), source=source, **payload),
+    EventPage=obj("items cursor", items=array(ref("Event"), maxItems=64), cursor=dict(integer, minimum=0)))
 schemas["ProblemBody"]["properties"]["fields"] = labels
 schemas["Redeploy"]["properties"]["id"] = text
 schemas["Redeploy"]["required"].append("id")
@@ -104,6 +117,8 @@ schemas.update(
     Image=obj("tag", tag=dict(string, pattern="^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$")),
     Changed=obj("path", path=page), Settings={"type": "object"}, Secret=obj("value", value=string))
 operations = {
+    "GET /events/types": (None, "EventTypes"), "GET /events": (None, "EventPage"),
+    "POST /events": ("PublishEvent", "Event"),
     "GET /self": (None, "Self"), "GET /stats": (None, "Stats"),
     "GET /services": (None, "Services"), "GET /services/{id}": (None, "Service"),
     "POST /services": ("Create", "Created"), "POST /services/{id}/redeploy": (None, "Redeploy"),
@@ -127,7 +142,7 @@ paths = {}
 for route, perm in permissions.items():
     method, path = route.replace("/internal/", "/").split()
     request, response = operations.pop(method + " " + path)
-    status = "204" if not response else "201" if response == "Created" else "200"
+    status = "204" if not response else "201" if response in ("Created", "Event") else "200"
     success = {"description": "Success"}
     if response:
         success["content"] = content(response)
@@ -140,6 +155,13 @@ for route, perm in permissions.items():
                              "required": True, "schema": text}]
     if path == "/stats":
         op["parameters"] = [{"name": k, "in": "query", "schema": string} for k in ("service", "page_interest")]
+    if path == "/events" and method == "GET":
+        op["parameters"] = [
+            {"name": "cursor", "in": "query", "description": "Exclusive lower bound. Omit to read retained history.",
+             "schema": dict(integer, minimum=0, format="int64")},
+            {"name": "wait", "in": "query", "description": "Maximum wait in seconds",
+             "schema": dict(integer, minimum=0, maximum=30, default=0)}]
+        op["responses"]["410"] = {"description": "Expired cursor", "content": content("Problem")}
     paths.setdefault(path, {})[method.lower()] = op
 if operations:
     raise SystemExit(f"Missing module routes: {operations}")

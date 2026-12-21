@@ -66,6 +66,7 @@ const (
 )
 
 type Manifest struct {
+	Events        []EventType    `json:"events,omitempty"`
 	Contract      int            `json:"contract"`
 	Name          string         `json:"name"`
 	Version       string         `json:"version"`
@@ -73,6 +74,13 @@ type Manifest struct {
 	Description   string         `json:"description,omitempty"`
 	Permissions   Permissions    `json:"permissions"`
 }
+
+type EventType struct {
+	Type  string `json:"type"`
+	Title string `json:"title"`
+}
+
+var eventName = regexp.MustCompile(`^[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)*$`)
 
 // Contribution is one thing a module adds to the panel.
 type Contribution struct {
@@ -119,6 +127,13 @@ func (m *Manifest) validate() error {
 	}
 	if err := m.Permissions.validate(); err != nil {
 		return err
+	}
+	seen := make(map[string]bool)
+	for _, event := range m.Events {
+		if !eventName.MatchString(event.Type) || len(event.Type) > 96 || seen[event.Type] || strings.TrimSpace(event.Title) == "" {
+			return fmt.Errorf("invalid or duplicate event declaration %q", event.Type)
+		}
+		seen[event.Type] = true
 	}
 	known := m.Contributions[:0]
 	roles := make(map[string]string)

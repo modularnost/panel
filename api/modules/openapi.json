@@ -66,6 +66,105 @@
         ],
         "type": "object"
       },
+      "Event": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "type": "object"
+          },
+          "id": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "schema_version": {
+            "maximum": 2147483647,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "source": {
+            "pattern": "^(core|module:[a-z][a-z0-9-]{0,62})$",
+            "type": "string"
+          },
+          "time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "type": {
+            "maxLength": 96,
+            "pattern": "^[a-z][a-z0-9_-]*(\\.[a-z][a-z0-9_-]*)*$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "time",
+          "source",
+          "type",
+          "schema_version",
+          "data"
+        ],
+        "type": "object"
+      },
+      "EventPage": {
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Event"
+            },
+            "maxItems": 64,
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "cursor"
+        ],
+        "type": "object"
+      },
+      "EventType": {
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "pattern": "^(core|module:[a-z][a-z0-9-]{0,62})$",
+            "type": "string"
+          },
+          "title": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "type": {
+            "maxLength": 96,
+            "pattern": "^[a-z][a-z0-9_-]*(\\.[a-z][a-z0-9_-]*)*$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "source"
+        ],
+        "type": "object"
+      },
+      "EventTypes": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EventType"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "Image": {
         "additionalProperties": false,
         "properties": {
@@ -110,6 +209,30 @@
         "required": [
           "code",
           "message"
+        ],
+        "type": "object"
+      },
+      "PublishEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "type": "object"
+          },
+          "schema_version": {
+            "maximum": 2147483647,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "type": {
+            "maxLength": 96,
+            "pattern": "^[a-z][a-z0-9_-]*(\\.[a-z][a-z0-9_-]*)*$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "schema_version",
+          "data"
         ],
         "type": "object"
       },
@@ -383,6 +506,128 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/events": {
+      "get": {
+        "description": "Requires event:read",
+        "parameters": [
+          {
+            "description": "Exclusive lower bound. Omit to read retained history.",
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Maximum wait in seconds",
+            "in": "query",
+            "name": "wait",
+            "schema": {
+              "default": 0,
+              "maximum": 30,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventPage"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Expired cursor"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      },
+      "post": {
+        "description": "Requires event:publish",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishEvent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Event"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      }
+    },
+    "/events/types": {
+      "get": {
+        "description": "Requires event:read",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventTypes"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        }
+      }
+    },
     "/secrets/{secret}": {
       "delete": {
         "description": "Authenticated installation",

@@ -56,6 +56,8 @@ for sample in re.findall(r"```json\n(.*?)\n```", guide, re.S):
     document = json.loads(sample)
     if "contract" in document:
         manifest.validate(document)
+    if "schema_version" in document and "type" in document:
+        validate("PublishEvent", document)
     if "ui" in document:
         ui.validate(document)
 

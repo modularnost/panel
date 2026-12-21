@@ -178,8 +178,8 @@ it would run with the panel's privileges and bind modules to the SPA's
 libraries, which is a different trust model from "any language, a separate
 service" (ADR 3).
 
-**Open.** Core-to-module events and more rights on `/internal` come with the
-first module that needs them.
+**Events.** Modules [read a bounded event log](modules.md#module-events) by
+cursor. Each consumer owns its progress. The panel checks grants on delivery.
 
 ### 8. A module may describe its page and let the panel draw it (decided 2026-10-15)
 

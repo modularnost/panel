@@ -50,6 +50,29 @@
     "description": {
       "type": "string"
     },
+    "events": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "type": {
+            "maxLength": 96,
+            "pattern": "^[a-z][a-z0-9_-]*(\\.[a-z][a-z0-9_-]*)*$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title"
+        ],
+        "type": "object"
+      },
+      "type": "array",
+      "uniqueItems": true
+    },
     "name": {
       "pattern": "\\S",
       "type": "string"
