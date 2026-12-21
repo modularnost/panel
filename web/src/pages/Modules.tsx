@@ -82,7 +82,7 @@ export function InstalledModules() {
             const serviceTabs = slot([m], "service.tab", me.data?.role)
               .map(({ contribution }) => contribution.title).join(", ");
             const summary = entries?.find((entry) => entry.id.toLowerCase() === m.name.toLowerCase())?.summary;
-            const title = nav?.title || m.name;
+            const title = m.display_name || nav?.title || m.name;
             const issue = m.error || (m.state === "starting" ? "Waiting for Swarm replicas" : "Module is not responding");
             const service = `/services/${encodeURIComponent(m.service)}`;
             return (
@@ -102,6 +102,8 @@ export function InstalledModules() {
                 <details className="module-details">
                   <summary><Icon name="chevron_right" size={18} />Module details</summary>
                   <dl>
+                    <dt>Module ID</dt>
+                    <dd><code>{m.name}</code></dd>
                     {m.version && <>
                       <dt>Installed version</dt>
                       <dd>{m.version}</dd>

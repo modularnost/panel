@@ -908,6 +908,7 @@ func TestModuleInstallValidation(t *testing.T) {
 		"a port that is text":  {Name: "m", Image: "i", Port: "http"},
 		"a bad service name":   {Name: "m", Image: "i", Service: "a b"},
 		"a bad network name":   {Name: "m", Image: "i", Network: "x/y"},
+		"conflicting ID":       {Name: "m", Image: "i", Env: []string{"PANEL_MODULE_NAME=other"}},
 		"an env without a key": {Name: "m", Image: "i", Env: []string{"=1"}},
 		"an env without =":     {Name: "m", Image: "i", Env: []string{"JUSTAKEY"}},
 	} {

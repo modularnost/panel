@@ -138,6 +138,9 @@
       "CatalogEntry": {
         "additionalProperties": false,
         "properties": {
+          "display_name": {
+            "type": "string"
+          },
           "docs_url": {
             "type": "string"
           },
@@ -159,7 +162,13 @@
           "mount_path": {
             "type": "string"
           },
-          "permissions": {
+          "optional_permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "required_permissions": {
             "items": {
               "type": "string"
             },
@@ -194,7 +203,9 @@
           "maintainer",
           "source_url",
           "screenshots",
-          "permissions",
+          "display_name",
+          "required_permissions",
+          "optional_permissions",
           "revision"
         ],
         "type": "object"
@@ -900,6 +911,9 @@
             },
             "type": "array"
           },
+          "display_name": {
+            "type": "string"
+          },
           "error": {
             "description": "Why the module is not ready",
             "type": "string"
@@ -1065,7 +1079,7 @@
             "type": "string"
           },
           "name": {
-            "description": "Shown in the panel and used in the module's URL",
+            "description": "Stable module ID used for discovery and routing",
             "type": "string"
           },
           "network": {

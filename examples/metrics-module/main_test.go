@@ -38,7 +38,7 @@ func TestOverviewShowsAnUnreachableNodeInsteadOfDroppingIt(t *testing.T) {
 	if bad := rows[1]["cpu"].(block); bad["text"] != "no agent" || bad["tone"] != "bad" {
 		t.Errorf("the failing node: %+v", rows[1])
 	}
-	if link := rows[0]["service"].(block)["href"].(block); link["path"] != "/service?service=web" {
+	if link := rows[0]["service"].(block)["href"].(block); link["path"] != "/service?name=web" {
 		t.Errorf("link: %+v", link)
 	}
 	if d.Blocks[1]["value"] != 1 { // only the replica that answered is running
