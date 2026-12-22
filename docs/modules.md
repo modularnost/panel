@@ -150,8 +150,7 @@ An `href` is one of `{"path": "/service?name=x"}` (a page of the module),
 
 ### Composing pages
 
-The following UI 2 extensions require a panel with composed pages and module
-navigation support. They are pending release.
+Panel 0.16.0 adds composed pages and module navigation to UI 2.
 
 A contribution at `/ui` exposes pages under `/ui/` as well. A contribution
 at `/ui/setup` exposes its descendants at segment boundaries. Other entry
@@ -190,26 +189,40 @@ and are never prefilled. Never include a password value in a document.
 Limit forms to 50 fields, containers to eight nested levels and documents
 to 200 elements including descendants and 1 MiB.
 
-An action may return `{"navigate":{"path":"/ui","query":{"saved":"yes"}}}`.
-Links may use the same separate `query` object alongside `path`. Query values are raw single strings, encoded once as URL query parameters. Arrays are unsupported. Keep secrets out of queries, which appear
-in the browser URL. The panel checks the destination path and role.
-
 ### Actions
 
-A `button` or a `form` makes the panel send `POST <action>` to the module, as
-the signed-in viewer, with the fixed `values` of the button or the fields of the
-form as a JSON object. Switches send booleans, numbers send JSON numbers,
-multiselects send arrays of strings and other fields send strings. Preserve
-`false`, `0` and `[]`. Never include a password value in a document. An omitted
-password keeps the existing secret.
+A button or form sends `POST <action>` as the signed-in viewer, with the
+button's fixed values or the form fields as a JSON object. Switches send
+booleans, numbers send JSON numbers, multiselects send arrays of strings and
+other fields send strings. Preserve `false`, `0` and `[]`. An omitted password
+keeps the existing secret. Actions must use canonical paths below `/action/`
+without queries, fragments, percent escapes, backslashes or path parameters.
+The panel checks roles on pages and actions.
 
-Return an empty success or JSON within 4 KiB, for example
-`{"message":"Saved","refresh":true}`. Use `{"navigate":{"path":"/settings"}}`
-only for a path covered by a contribution in this module. For validation errors return HTTP 422
-with `{"error":{"fields":{"service":"Choose a service"}}}`.
-The panel checks roles on both the page and the action. An action
-must use a canonical path below `/action/` without query, fragment, percent
-escapes, backslashes, or path parameters. Declare the page in the manifest.
+For example, declare `/ui` in the manifest. The module can answer
+`GET /ui/history?service=api` with
+
+```json
+{"ui":2,"blocks":[{"type":"text","text":"History for api"}]}
+```
+
+Validate query identifiers and filters on the module side. Any viewer can
+supply query parameters. For `POST /action/save` with `{"service":"api"}`,
+return JSON within 4 KiB, such as
+
+```json
+{"navigate":{"path":"/ui/history","query":{"service":"api"}}}
+```
+
+Return HTTP 422 with `{"error":{"fields":{"service":"Choose a service"}}}`
+for invalid fields. An empty success or `{"message":"Saved","refresh":true}`
+also works. Navigation must stay within a declared contribution. Links can
+use a separate `query` object alongside `path`. Query values are raw strings
+encoded once. Arrays are unsupported. Keep secrets out of browser URLs.
+
+Subpage navigation requires Panel 0.16.0 or later. When publishing a module
+that uses it, set `requires.min_panel_version` to `0.16.0` or later if other
+features require a newer release.
 
 ### Telling the panel a page changed
 
