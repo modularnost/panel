@@ -53,15 +53,25 @@ func TestUIPageIsOnlyWhatTheManifestDeclared(t *testing.T) {
 	m := Module{Manifest: Manifest{Contributions: []Contribution{
 		{Slot: SlotNav, Path: "/"},
 		{Slot: SlotServiceTab, Path: "/service/"},
+		{Slot: SlotNav, Path: "/ui"},
+		{Slot: SlotNav, Path: "/ui/setup", Role: "admin"},
+		{Slot: SlotNav, Path: "/action/save"},
+		{Slot: SlotNav, Path: "/manifest"},
 	}}}
 	for p, want := range map[string]bool{
-		"/": true, "": true, "/service": true, "/service/": true, "/a/../service": true,
+		"/": true, "": false, "/service": true, "/service/": false, "/a/../service": false,
+		"/ui/deep/link": true, "/ui/setup/details": true, "/uifoo": false,
+		"/ui/../manifest": false, "/ui/%2e%2e/manifest": false,
+		"/action/save": false, "/manifest": false, "/ui//x": false,
 		"/other":     false,
 		"/service/x": false, // a page is exact: a prefix does not declare what is below it
 	} {
 		if _, ok := m.UIPage(p); ok != want {
 			t.Errorf("UIPage(%q) = %v, want %v", p, ok, want)
 		}
+	}
+	if c, ok := m.UIPage("/ui/setup/details"); !ok || c.Role != "admin" {
+		t.Fatalf("most specific contribution: %+v, %v", c, ok)
 	}
 }
 
