@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { NavLink, useLocation } from "react-router";
+import { Link, NavLink, useLocation } from "react-router";
 import type { Module } from "../api/generated";
 import { atLeast } from "../auth";
 import { modulePath, slot } from "../modules";
@@ -97,6 +97,8 @@ export function SidebarNav({
   const isAdmin = atLeast(role, "admin");
   const clusterItems = CLUSTER_ITEMS.filter((item) => !item.admin || isAdmin);
   const navModules = slot(modules, "nav", role);
+  const activeModule = navModules.filter(({ module, contribution }) => matchesPrefix(pathname, modulePath(module, contribution.path)))
+    .sort((a, b) => b.contribution.path.length - a.contribution.path.length)[0];
 
   const clusterActive = clusterItems.some((item) => matchesPrefix(pathname, item.to));
   const modulesActive =
@@ -129,15 +131,15 @@ export function SidebarNav({
           All modules
         </NavLink>
         {navModules.map(({ module, contribution }) => (
-          <NavLink
+          <Link
             key={`${module}${contribution.path}`}
             to={modulePath(module, contribution.path)}
-            className="item sub"
-            end
+            className={`item sub${activeModule?.module === module && activeModule.contribution.path === contribution.path ? " active" : ""}`}
+            aria-current={activeModule?.module === module && activeModule.contribution.path === contribution.path ? "page" : undefined}
           >
             <Icon name="extension" size={20} />
             {contribution.title}
-          </NavLink>
+          </Link>
         ))}
       </NavGroup>
 

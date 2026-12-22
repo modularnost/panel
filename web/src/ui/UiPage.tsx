@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef } from "react";
+import { useMe } from "../auth";
 import { Link, useSearchParams } from "react-router";
 import { api, call, retryableQueryError } from "../api/client";
 import { RefreshWarning } from "../components/RefreshWarning";
@@ -28,7 +29,9 @@ export function UiPage({ module, path, context = "" }: { module: string; path: s
   const [search] = useSearchParams();
   const queryClient = useQueryClient();
   const query = queryFor(context, search);
-  const queryKey = ["ui", module, path, query] as const;
+  const me = useMe();
+  const identity = JSON.stringify([me.data?.username, me.data?.role]);
+  const queryKey = ["ui", module, path, query, identity] as const;
 
   const page = useQuery({
     queryKey,
@@ -37,13 +40,12 @@ export function UiPage({ module, path, context = "" }: { module: string; path: s
       // Placeholder data keeps the identity of the document it displays.
       documentKey: JSON.stringify(queryKey),
     }),
-    placeholderData: (previous, query) => query?.queryKey[1] === module && query.queryKey[2] === path ? previous : undefined,
     retry: (failureCount, error) => failureCount < 1 && retryableQueryError(error),
   });
 
   useEffect(() => {
     const events = new EventSource(`/api/v1/modules/${encodeURIComponent(module)}/events?path=${encodeURIComponent(path)}`);
-    const refetch = () => queryClient.invalidateQueries({ queryKey: ["ui", module, path] });
+    const refetch = () => queryClient.invalidateQueries({ queryKey: ["ui", module, path, query, identity] });
     // The first open has just been fetched; a later one is a reconnect, and
     // events may have been missed in between.
     let opened = false;
@@ -53,7 +55,7 @@ export function UiPage({ module, path, context = "" }: { module: string; path: s
     };
     events.addEventListener("changed", refetch);
     return () => events.close();
-  }, [module, path, queryClient]);
+  }, [module, path, query, identity, queryClient]);
 
   if (page.isPending) return <p>Loading…</p>;
   if (page.isError && (page.data === undefined || !retryableQueryError(page.error))) {

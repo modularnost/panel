@@ -171,7 +171,8 @@ type ActionResult struct {
 }
 
 type ActionNavigation struct {
-	Path string `json:"path"`
+	Path  string            `json:"path"`
+	Query map[string]string `json:"query,omitempty"`
 }
 
 type ActionValidation struct {

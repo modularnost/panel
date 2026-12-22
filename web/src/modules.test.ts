@@ -99,3 +99,20 @@ describe("uiContribution", () => {
     expect(uiContribution(undefined, "metrics", "")).toBeUndefined();
   });
 });
+describe("module child pages", () => {
+  const page = (path: string) => ({ slot: "nav" as const, title: path, path, role: "viewer" as const, match: {} });
+  const modules = [mod("metrics", true, [page("/ui"), page("/ui/setup"), page("/legacy")])];
+
+  it("uses the longest contribution at segment boundaries", () => {
+    expect(uiContribution(modules, "metrics", "ui/setup/details")?.path).toBe("/ui/setup");
+    expect(uiContribution(modules, "metrics", "ui/setup-other")?.path).toBe("/ui");
+    expect(uiContribution(modules, "metrics", "legacy/details")).toBeUndefined();
+    expect(uiContribution(modules, "metrics", "ui/../legacy")).toBeUndefined();
+    expect(uiContribution(modules, "metrics", "ui/%2f")).toBeUndefined();
+  });
+
+  it("encodes query values separately from the page path", () => {
+    expect(modulePath("metrics", "/ui/setup", { q: "a & b", page: "2" }))
+      .toBe("/module/metrics/ui/setup?q=a+%26+b&page=2");
+  });
+});

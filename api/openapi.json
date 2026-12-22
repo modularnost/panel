@@ -6,6 +6,12 @@
         "properties": {
           "path": {
             "type": "string"
+          },
+          "query": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
           }
         },
         "required": [
