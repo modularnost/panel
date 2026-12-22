@@ -91,7 +91,7 @@ export function groupStats(blocks: Block[]): (Block | Block[])[] {
 
 const fieldTypes = ["text", "select", "switch", "number", "multiselect", "textarea", "password"] as const;
 type FieldType = typeof fieldTypes[number];
-export type Field = { name: string; label: string; type: FieldType; value: string | string[]; options: { value: string; label: string }[] };
+export type Field = { name: string; label: string; type: FieldType; required?: boolean; description?: string; placeholder?: string; value: string | string[]; options: { value: string; label: string }[] };
 
 const text = (v: unknown): string => (typeof v === "string" ? v : "");
 
@@ -116,7 +116,7 @@ export function formFields(v: unknown): Field[] {
       : type === "number" ? (Number.isFinite(f.value) ? String(f.value) : "")
       : type === "multiselect" ? options.filter((o: { value: string }) => Array.isArray(f.value) && f.value.includes(o.value)).map((o: { value: string }) => o.value)
       : text(f.value) || (type === "select" ? (options[0]?.value ?? "") : "");
-    return [{ name: f.name, label: text(f.label) || f.name, type, value, options }];
+    return [{ name: f.name, label: text(f.label) || f.name, type, value, options, required: f.required === true, description: text(f.description), placeholder: text(f.placeholder) }];
   });
 }
 
@@ -134,4 +134,30 @@ export function formPayload(fields: Field[], values: ReturnType<typeof formDefau
     entries.push([name, type === "switch" ? value === "true" : type === "number" ? Number(value) : value]);
   }
   return Object.fromEntries(entries);
+}
+
+export function validComposition(blocks: Block[]): boolean {
+  let count = 0;
+  function visit(items: unknown, depth: number, names: Set<string> | null, legacy = false): boolean {
+    if (!Array.isArray(items)) return false;
+    for (const b of items) {
+      if (!b || typeof b !== "object" || (!legacy && typeof b.type !== "string") || ++count > 200) return false;
+      const container = ["group", "row", "collapse", "form"].includes(b.type);
+      if (legacy && container) return false;
+      if (names && (legacy || ["text", "select", "switch", "number", "multiselect", "textarea", "password"].includes(b.type)) && "name" in b) {
+        if (typeof b.name !== "string" || !b.name || names.has(b.name) || names.size >= 50) return false;
+        names.add(b.name);
+      }
+      if (!legacy && b.type === "form" && names) return false;
+      if (container) {
+        if (depth >= 8) return false;
+        if (b.type === "form") {
+          if ("children" in b && ("fields" in b || "action" in b)) return false;
+          if (!visit("children" in b ? b.children : b.fields, depth + 1, new Set(), !("children" in b))) return false;
+        } else if (!visit(b.children, depth + 1, names)) return false;
+      }
+    }
+    return true;
+  }
+  return visit(blocks, 0, null);
 }

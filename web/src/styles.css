@@ -1986,3 +1986,24 @@ md-outlined-text-field.mono {
   padding: 12px;
   min-width: 0;
 }
+
+.ui-group, .ui-collapse > .ui-group {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.ui-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.ui-row > * { min-width: 0; max-width: 100%; }
+.ui-collapse > summary { cursor: pointer; color: var(--md-sys-color-on-surface); }
+.ui-collapse > .ui-group { margin-top: 12px; }
+.ui-divider { width: 100%; border: 0; border-top: 1px solid var(--md-sys-color-outline-variant); }
+.ui-form { min-width: 0; }
