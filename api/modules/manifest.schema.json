@@ -8,6 +8,25 @@
     "contributions": {
       "items": {
         "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "path": {
+                  "pattern": "^/ui(?:/|$)"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "path": {
+                  "pattern": "^/ui(?:/(?!\\.{1,2}(?:/|$))[^/?#\\\\%;\\x00-\\x1f]+)*$",
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ],
         "properties": {
           "match": {
             "additionalProperties": {

@@ -148,6 +148,52 @@ An `href` is one of `{"path": "/service?name=x"}` (a page of the module),
 `{"service": "shop_web"}` (the panel's page of that service) or
 `{"url": "https://..."}`. Nothing else is a link.
 
+### Composing pages
+
+The following UI 2 extensions require a panel with composed pages and module
+navigation support. They are pending release.
+
+A contribution at `/ui` exposes pages under `/ui/` as well. A contribution
+at `/ui/setup` exposes its descendants at segment boundaries. Other entry
+paths remain exact for navigation. The longest matching contribution sets
+the role. Use absolute paths without dot segments, query strings, fragments, percent escapes, backslashes, semicolons or control characters. Declare the entry in the manifest.
+
+| Block | Fields |
+| --- | --- |
+| `group`, `row` | `children` |
+| `collapse` | `label`, `children` |
+| `divider` | none |
+| `badge` | `text`, optional `tone` (`ok`, `bad`) |
+
+A composed form uses `children` in place of `fields` and `action`.
+Field blocks use the existing field types and a `name` to distinguish a text
+input from display text. Fields may include `description`, `placeholder`
+and `required`. A `button` inside the form has a `label` and `action`.
+Clicking it submits all named fields to that action. Fixed button values
+cannot be used inside a form. Validate required fields for each action on
+the server. Field names must be unique within the form. Forms cannot nest.
+
+```json
+{"ui":2,"blocks":[
+  {"type":"form","children":[
+    {"type":"group","children":[
+      {"type":"text","name":"name","label":"Name","required":true},
+      {"type":"password","name":"password","label":"Password"}
+    ]},
+    {"type":"button","label":"Save","action":"/action/save"}
+  ]}
+]}
+```
+
+Blank passwords are omitted. Entered passwords are submitted and cleared,
+and are never prefilled. Never include a password value in a document.
+Limit forms to 50 fields, containers to eight nested levels and documents
+to 200 elements including descendants and 1 MiB.
+
+An action may return `{"navigate":{"path":"/ui","query":{"saved":"yes"}}}`.
+Query values are raw single strings, encoded once as URL query parameters. Arrays are unsupported. Keep secrets out of queries, which appear
+in the browser URL. The panel checks the destination path and role.
+
 ### Actions
 
 A `button` or a `form` makes the panel send `POST <action>` to the module, as
@@ -159,7 +205,7 @@ password keeps the existing secret.
 
 Return an empty success or JSON within 4 KiB, for example
 `{"message":"Saved","refresh":true}`. Use `{"navigate":{"path":"/settings"}}`
-only for a declared path in this module. For validation errors return HTTP 422
+only for a path covered by a contribution in this module. For validation errors return HTTP 422
 with `{"error":{"fields":{"service":"Choose a service"}}}`.
 The panel checks roles on both the page and the action. An action
 must use a canonical path below `/action/` without query, fragment, percent

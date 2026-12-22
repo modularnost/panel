@@ -14,7 +14,7 @@ from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from jsonschema import Draft202012Validator
+from jsonschema import Draft202012Validator, ValidationError
 
 import module_specs as specs  # Checks the committed documents before starting servers.
 
@@ -27,6 +27,68 @@ def schema(name):
 
 manifest = schema("manifest.schema")
 ui = schema("ui.schema")
+action = schema("action.schema")
+
+
+def exposed(entry, path):
+    return (path == entry or
+            ((entry == "/ui" or entry.startswith("/ui/")) and path.startswith(entry + "/")))
+
+
+def validate_ui(document):
+    ui.validate(document)
+    if len(json.dumps(document, ensure_ascii=False, separators=(",", ":")).encode()) > 1048576:
+        raise ValueError("Document too large")
+    count = 0
+
+    def visit(blocks, depth=0, names=None):
+        nonlocal count
+        for block in blocks:
+            count += 1
+            if count > 200:
+                raise ValueError("Too many elements")
+            kind = block.get("type", "text")
+            if "name" in block and kind in ("text", "textarea", "select", "password", "number", "switch", "multiselect"):
+                if names is None:
+                    raise ValueError("Field outside form")
+                if block["name"] in names or len(names) >= 50:
+                    raise ValueError("Invalid form fields")
+                if kind == "password" and "value" in block:
+                    raise ValueError("Password defaults are forbidden")
+                names.add(block["name"])
+            if kind == "button" and names is not None and "values" in block:
+                raise ValueError("Fixed button values in form")
+            if kind in ("group", "row", "collapse", "form"):
+                if depth >= 8 or (kind == "form" and names is not None):
+                    raise ValueError("Invalid container nesting")
+                if kind == "form":
+                    fields = block.get("fields")
+                    if fields is not None:
+                        visit(fields, depth + 1, set())
+                    else:
+                        visit(block["children"], depth + 1, set())
+                else:
+                    visit(block["children"], depth + 1, names)
+    visit(document["blocks"])
+
+
+fixtures = Path("api/modules/fixtures")
+for fixture in sorted(fixtures.glob("*.json")):
+    data = json.loads(fixture.read_text(encoding="utf-8"))
+    validator = action if fixture.name.removeprefix("invalid-").startswith("action-") else ui
+    valid = not fixture.name.startswith("invalid-")
+    try:
+        if validator is ui:
+            validate_ui(data)
+        else:
+            validator.validate(data)
+    except (ValueError, ValidationError):
+        if valid:
+            raise
+    else:
+        assert valid, f"Unexpectedly valid fixture {fixture}"
+assert exposed("/ui", "/ui/setup") and not exposed("/ui", "/uifoo")
+assert exposed("/ui/setup", "/ui/setup/details") and not exposed("/action/save", "/action/save/x")
 api = json.loads((specs.output / "openapi.json").read_text())
 for item in api["components"]["schemas"].values():
     Draft202012Validator.check_schema(item)
@@ -59,7 +121,7 @@ for sample in re.findall(r"```json\n(.*?)\n```", guide, re.S):
     if "schema_version" in document and "type" in document:
         validate("PublishEvent", document)
     if "ui" in document:
-        ui.validate(document)
+        validate_ui(document)
 
 
 class Core(BaseHTTPRequestHandler):
@@ -134,8 +196,13 @@ def check(module, core, folder):
                 raise RuntimeError("Module did not start")
             manifest.validate(doc)
             home = request("/")
-            ui.validate(home)
+            validate_ui(home)
             if module == "hello":
+                validate_ui(request("/ui"))
+                validate_ui(request("/ui/setup"))
+                saved = request("/action/save", b'{"name":"shop","password":"fixture"}')
+                action.validate(saved)
+                assert saved["navigate"] == {"path": "/ui", "query": {"saved": "yes"}}
                 try:
                     request("/action/redeploy", b'{"service":"abc"}', token="expired")
                 except HTTPError as exc:
@@ -147,11 +214,11 @@ def check(module, core, folder):
                 assert request("/action/redeploy", b'{"service":"abc"}')["refresh"]
             else:
                 tab = "/service?id=abc&name=shop&stack="
-                ui.validate(request(tab))
+                validate_ui(request(tab))
                 assert changed.wait(15), "Metrics never notified the panel"
-                ui.validate(request("/"))
+                validate_ui(request("/"))
                 doc = request(tab)
-                ui.validate(doc)
+                validate_ui(doc)
                 assert doc["blocks"][-1]["series"][0]["points"][-1][1] == 42
         finally:
             process.terminate()

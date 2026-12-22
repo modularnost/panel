@@ -1,6 +1,6 @@
 # Hello module
 
-Hello shows the smallest complete panel module. Its **Hello** menu entry requires the operator role and opens a page with a service picker and a **Redeploy** form that asks for confirmation.
+Hello shows the smallest complete panel module. Its **Hello** menu entry requires the operator role and opens a page with a setup example and a service picker and a **Redeploy** form that asks for confirmation.
 
 ## Permissions
 
@@ -29,3 +29,5 @@ After discovery, open **Modules → Installed** as an administrator and select *
 | `PANEL_CORE_URL` | `http://panel:8080` | Panel URL reachable from the module over the overlay network. |
 | `PANEL_MODULE_NAME` | `hello` | Expected module ID. Must match `panel.module`. |
 | `ADDR` | `:8080` | HTTP listen address. If you change the port, set the `panel.module.port` service label to match. |
+
+The setup page demonstrates composed forms and navigation. It validates the name and discards submitted values, including passwords. It requires the pending UI 2 composition extension.

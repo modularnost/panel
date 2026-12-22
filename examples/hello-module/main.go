@@ -36,7 +36,7 @@ const manifest = `{
   "contract": 4,
   "name": "hello",
   "version": "0.2.0",
-  "contributions": [{"slot": "nav", "title": "Hello", "path": "/", "role": "operator"}],
+  "contributions": [{"slot": "nav", "title": "Hello", "path": "/ui", "role": "operator"}],
   "permissions": {"required":["service:read", "service:redeploy"]}
 }`
 
@@ -57,7 +57,7 @@ func registerHandlers(mux *http.ServeMux) {
 		io.WriteString(w, "ok")
 	})
 
-	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+	page := func(w http.ResponseWriter, r *http.Request) {
 		token, ok := verifiedToken(r)
 		if !ok {
 			http.Error(w, "Forbidden", http.StatusForbidden)
@@ -65,6 +65,10 @@ func registerHandlers(mux *http.ServeMux) {
 		}
 		items, err := services(token)
 		blocks := []any{map[string]any{"type": "heading", "level": 1, "text": "hello-module"}}
+		if r.URL.Query().Get("saved") == "yes" {
+			blocks = append(blocks, map[string]any{"type": "banner", "tone": "info", "text": "Setup saved"})
+		}
+		blocks = append(blocks, map[string]any{"type": "link", "text": "Setup", "href": map[string]string{"path": "/ui/setup"}})
 		if err != nil {
 			blocks = append(blocks, map[string]any{"type": "banner", "tone": "error", "text": "core unreachable: " + err.Error()})
 		} else {
@@ -82,6 +86,44 @@ func registerHandlers(mux *http.ServeMux) {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{"ui": 2, "blocks": blocks})
+	}
+
+	mux.HandleFunc("GET /ui", page)
+	mux.HandleFunc("GET /{$}", page)
+
+	mux.HandleFunc("GET /ui/setup", func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := verifiedToken(r); !ok {
+			http.Error(w, "Forbidden", http.StatusForbidden)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]any{"ui": 2, "blocks": []any{
+			map[string]any{"type": "form", "children": []any{
+				map[string]any{"type": "group", "children": []any{
+					map[string]any{"type": "text", "text": "Setup"},
+					map[string]any{"type": "text", "name": "name", "label": "Name", "required": true},
+					map[string]any{"type": "password", "name": "password", "label": "Password"},
+				}},
+				map[string]any{"type": "button", "label": "Save", "action": "/action/save"},
+			}},
+		}})
+	})
+
+	mux.HandleFunc("POST /action/save", func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := verifiedToken(r); !ok {
+			http.Error(w, "Forbidden", http.StatusForbidden)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		var values map[string]string
+		if err := json.NewDecoder(r.Body).Decode(&values); err != nil || values["name"] == "" {
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			io.WriteString(w, `{"error":{"message":"Enter a name","fields":{"name":"Enter a name"}}}`)
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]any{"navigate": map[string]any{
+			"path": "/ui", "query": map[string]string{"saved": "yes"},
+		}})
 	})
 
 	mux.HandleFunc("POST /action/redeploy", func(w http.ResponseWriter, r *http.Request) {

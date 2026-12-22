@@ -1,0 +1,16 @@
+{
+  "ui": 2,
+  "blocks": [
+    {
+      "type": "heading",
+      "text": "Home"
+    },
+    {
+      "type": "link",
+      "text": "Setup",
+      "href": {
+        "path": "/ui/setup"
+      }
+    }
+  ]
+}

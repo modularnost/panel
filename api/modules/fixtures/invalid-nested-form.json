@@ -1,0 +1,14 @@
+{
+  "ui": 2,
+  "blocks": [
+    {
+      "type": "form",
+      "children": [
+        {
+          "type": "form",
+          "children": []
+        }
+      ]
+    }
+  ]
+}
