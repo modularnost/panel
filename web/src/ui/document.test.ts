@@ -90,3 +90,15 @@ describe("forms", () => {
     expect(strings("x")).toEqual({});
   });
 });
+
+import { validComposition } from "./document";
+
+it("counts descendants and legacy fields and limits container depth", () => {
+  expect(validComposition([{ type: "group", children: Array.from({ length: 200 }, () => ({ type: "divider" })) }])).toBe(false);
+  expect(validComposition([{ type: "form", fields: [{ name: "password", type: "password" }] }])).toBe(true);
+  expect(validComposition([{ type: "form", fields: [{ name: "x" }, { name: "x" }] }])).toBe(false);
+  let block = { type: "divider" } as import("./document").Block;
+  for (let i = 0; i < 8; i++) block = { type: "group", children: [block] };
+  expect(validComposition([block])).toBe(true);
+  expect(validComposition([{ type: "row", children: [block] }])).toBe(false);
+});

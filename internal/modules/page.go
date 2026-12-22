@@ -58,22 +58,8 @@ func ParseDocument(r io.Reader) (Document, error) {
 	if d.Blocks == nil {
 		d.Blocks = []map[string]any{}
 	}
-	for i, b := range d.Blocks {
-		if t, _ := b["type"].(string); t == "" {
-			return Document{}, fmt.Errorf("block %d has no type", i)
-		}
-		if b["type"] == "form" {
-			fields, _ := b["fields"].([]any)
-			for _, raw := range fields {
-				field, _ := raw.(map[string]any)
-				if field["type"] == "password" {
-					delete(field, "value")
-				}
-			}
-		}
-		if err := checkChart(b); err != nil {
-			return Document{}, fmt.Errorf("block %d: %w", i, err)
-		}
+	if err := checkDocumentBlocks(d.Blocks); err != nil {
+		return Document{}, err
 	}
 	return d, nil
 }

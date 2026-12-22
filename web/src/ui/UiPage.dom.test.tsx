@@ -201,3 +201,51 @@ it("keeps typed empty values, omits passwords and displays validation errors", a
   expect(container.textContent).toContain("Too small");
   expect(getModulePage).toHaveBeenCalledOnce();
 });
+
+it("renders composed blocks and submits nested fields without prefilled passwords", async () => {
+  await renderPage([{ type: "group", children: [
+    { type: "badge", text: "Ready", tone: "ok" },
+    { type: "divider" },
+    { type: "collapse", label: "Settings", children: [
+      { type: "form", children: [
+        { type: "row", children: [
+          { type: "text", name: "title", value: "Shop", label: "Title" },
+          { type: "password", name: "token", value: "secret", label: "Token" },
+        ] },
+        { type: "button", label: "Save", action: "/action/save" },
+      ] },
+    ] },
+  ] }]);
+  const details = element<HTMLDetailsElement>(container, "details");
+  expect(element(details, "summary").textContent).toBe("Settings");
+  await act(async () => element<HTMLElement>(details, "summary").click());
+  expect(details.open).toBe(true);
+  expect(element<HTMLInputElement>(container, 'input[type="password"]').value).toBe("");
+  expect(element(container, ".chip.ok").textContent).toBe("Ready");
+  await act(async () => element<HTMLButtonElement>(container, "form button").click());
+  expect(runModuleAction).toHaveBeenCalledWith("metrics", {
+    page: "/overview", action: "/action/save", values: { title: "Shop" },
+  });
+});
+
+it("rejects nested forms and excessive descendants", async () => {
+  await renderPage([{ type: "form", children: [{ type: "group", children: [{ type: "form", children: [] }] }] }]);
+  expect(container.textContent).toContain("invalid block structure");
+  expect(container.querySelector("form")).toBeNull();
+});
+
+it("confirms the selected composed action before submitting", async () => {
+  await renderPage([{ type: "form", children: [
+    { type: "text", name: "name", value: "Shop" },
+    { type: "button", label: "Save", action: "/action/save" },
+    { type: "button", label: "Delete", action: "/action/delete", confirm: "Delete this shop?", tone: "danger" },
+  ] }]);
+  const buttons = container.querySelectorAll<HTMLButtonElement>("form button");
+  await act(async () => buttons[1].click());
+  expect(runModuleAction).not.toHaveBeenCalled();
+  const confirm = element<HTMLButtonElement>(container, 'md-dialog[open] button[form="dialog-form"]');
+  await act(async () => confirm.click());
+  expect(runModuleAction).toHaveBeenCalledWith("metrics", {
+    page: "/overview", action: "/action/delete", values: { name: "Shop" },
+  });
+});

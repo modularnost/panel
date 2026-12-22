@@ -6,9 +6,9 @@ import { RefreshWarning } from "../components/RefreshWarning";
 import { Banner } from "../components/Banner";
 import { Chip, type Tone } from "../components/Chip";
 import { EmptyTableRow, Table } from "../components/Table";
-import { ButtonBlock, FormBlock } from "./Action";
+import { ButtonBlock, ComposedForm, FormBlock, useComposedForm } from "./Action";
 import { Chart, CursorProvider, type ChartBlock } from "./Chart";
-import { type Block, formatUnix, formatValue, groupStats, linkTarget } from "./document";
+import { type Block, formatUnix, formatValue, groupStats, linkTarget, validComposition } from "./document";
 
 // queryFor is what the module is asked: what the panel's own URL carries (a
 // chart's range), with the context of a tab on top, which the URL cannot set.
@@ -60,28 +60,43 @@ export function UiPage({ module, path, context = "" }: { module: string; path: s
     return <p className="error">{page.error.message}</p>;
   }
 
+  if (!validComposition(page.data.blocks as Block[])) return <p className="error">This page has an invalid block structure.</p>;
+
   return (
     <CursorProvider>
       <div className="ui-page">
         <RefreshWarning error={page.error} />
-        {groupStats(page.data.blocks as Block[]).map((b, i) =>
-          Array.isArray(b) ? (
-            <div className="stats" key={i}>
-              {b.map((s, j) => (
-                <Stat key={j} block={s} />
-              ))}
-            </div>
-          ) : (
-            <BlockView key={i} block={b} module={module} page={path} documentKey={page.data.documentKey} />
-          ),
-        )}
+        <BlockList blocks={page.data.blocks as Block[]} module={module} page={path} documentKey={page.data.documentKey} />
       </div>
     </CursorProvider>
   );
 }
 
+function BlockList({ blocks, module, page, documentKey }: { blocks: Block[]; module: string; page: string; documentKey: string }) {
+  return <>{groupStats(blocks).map((b, i) => Array.isArray(b)
+    ? <div className="stats" key={i}>{b.map((s, j) => <Stat key={j} block={s} />)}</div>
+    : <BlockView key={i} block={b} module={module} page={page} documentKey={documentKey} />)}</>;
+}
+
 function BlockView({ block, module, page, documentKey }: { block: Block; module: string; page: string; documentKey: string }) {
+  const form = useComposedForm();
+  if (form && typeof block.name === "string" && ["text", "select", "switch", "number", "multiselect", "textarea", "password"].includes(block.type)) {
+    return <>{form.field(block)}</>;
+  }
+  const children = () => <BlockList blocks={list(block.children) as Block[]} module={module} page={page} documentKey={documentKey} />;
+  if (form && block.type === "button") return <>{form.button(block)}</>;
+  if (form && block.type === "form") return <p className="muted">Nested forms are unsupported.</p>;
   switch (block.type) {
+    case "group":
+      return <div className="ui-group">{children()}</div>;
+    case "row":
+      return <div className="ui-row">{children()}</div>;
+    case "collapse":
+      return <details className="ui-collapse"><summary>{str(block.label)}</summary><div className="ui-group">{children()}</div></details>;
+    case "divider":
+      return <hr className="ui-divider" />;
+    case "badge":
+      return <Chip tone={block.tone === "ok" || block.tone === "bad" ? block.tone : ""}>{str(block.text)}</Chip>;
     case "heading":
       return block.level === 1 ? <h2>{str(block.text)}</h2> : <h3>{str(block.text)}</h3>;
     case "text":
@@ -112,6 +127,7 @@ function BlockView({ block, module, page, documentKey }: { block: Block; module:
     case "button":
       return <ButtonBlock block={block} module={module} page={page} />;
     case "form":
+      if (Array.isArray(block.children)) return <ComposedForm key={JSON.stringify([documentKey, block.children])} block={block} module={module} page={page}>{children()}</ComposedForm>;
       return <FormBlock key={JSON.stringify([documentKey, block.action, block.fields])} block={block} module={module} page={page} />;
     case "link":
       return (
