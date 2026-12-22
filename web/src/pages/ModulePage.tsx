@@ -1,3 +1,4 @@
+import { atLeast, useMe } from "../auth";
 import { useParams } from "react-router";
 import { uiContribution, useModules } from "../modules";
 import { UiPage } from "../ui/UiPage";
@@ -6,14 +7,16 @@ import { UiPage } from "../ui/UiPage";
 export function ModulePage() {
   const { name = "", "*": path = "" } = useParams();
   const modules = useModules();
-  if (modules.isPending) return <p>Loading…</p>;
+  const me = useMe();
+  if (modules.isPending) return <p>Loading...</p>;
 
   const page = uiContribution(modules.data, name, path);
-  if (!page) return <p className="error">The module {name} has no page at /{path}.</p>;
+  if (me.isPending) return <p>Loading...</p>;
+  if (!page || !atLeast(me.data?.role, page.role ?? "operator")) return <p className="error">The module {name} has no page at /{path}.</p>;
   return (
     <>
       <h1>{page.title}</h1>
-      <UiPage module={name} path={page.path} />
+      <UiPage module={name} path={("/" + path).replace(/\/+$/, "") || "/"} />
     </>
   );
 }

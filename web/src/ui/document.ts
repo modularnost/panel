@@ -1,5 +1,5 @@
 import { formatBytes } from "../format";
-import { modulePath } from "../modules";
+import { modulePath, validModulePagePath } from "../modules";
 
 export type Block = { type: string } & Record<string, unknown>;
 export type Point = [number, number];
@@ -44,9 +44,13 @@ export function linkTarget(href: unknown, module: string): Target | null {
   const h = href as Record<string, unknown>;
 
   if (typeof h.path === "string") {
-    const [pathname] = h.path.split("?");
-    if (!h.path.startsWith("/") || pathname.split("/").includes("..")) return null;
-    return { kind: "route", to: modulePath(module, h.path) };
+    const [pathname, search, ...rest] = h.path.split("?");
+    if (!validModulePagePath(pathname) || rest.length || h.path.includes("#")) return null;
+    if (h.query !== undefined && (search !== undefined || !h.query || typeof h.query !== "object"
+      || Array.isArray(h.query) || Object.values(h.query).some((v) => typeof v !== "string"))) return null;
+    return { kind: "route", to: search !== undefined
+      ? modulePath(module, pathname) + "?" + new URLSearchParams(search).toString()
+      : modulePath(module, pathname, h.query as Record<string, string> | undefined) };
   }
   if (typeof h.service === "string" && h.service !== "") {
     return { kind: "route", to: `/services/${encodeURIComponent(h.service)}` };

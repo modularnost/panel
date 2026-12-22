@@ -1,5 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
+import { useEffect, useRef } from "react";
+import { useMe } from "../auth";
 import { modulePath } from "../modules";
 import { createContext, useContext, useRef, useState, type ReactNode } from "react";
 import { api, call } from "../api/client";
@@ -16,13 +18,23 @@ const str = (v: unknown): string => (typeof v === "string" ? v : "");
 function useAction(module: string, page: string, action: string) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const location = useLocation();
+  const me = useMe();
+  const scope = JSON.stringify([module, page, location.key, me.data?.username, me.data?.role]);
+  const current = useRef<string | null>(scope);
+  current.current = scope;
+  useEffect(() => {
+    current.current = scope;
+    return () => { current.current = null; };
+  }, [scope]);
   return useMutation({
     gcTime: 0,
     mutationFn: (input: { values: ReturnType<typeof formPayload>; endpoint?: string }) => call(api.runModuleAction(module, { page, action: input.endpoint ?? action, values: input.values })),
-    onSuccess: (result) => {
-      if (result.error) return;
+    onMutate: () => scope,
+    onSuccess: (result, _input, submittedScope) => {
+      if (result.error || current.current !== submittedScope) return;
       if (result.refresh) void queryClient.invalidateQueries({ queryKey: ["ui", module, page] });
-      if (result.navigate) void navigate(modulePath(module, result.navigate.path));
+      if (result.navigate) void navigate(modulePath(module, result.navigate.path, result.navigate.query));
     },
   });
 }

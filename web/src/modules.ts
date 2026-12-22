@@ -59,18 +59,26 @@ export function serviceContext(s: Service): string {
 }
 
 // modulePath is the SPA route of a module's page.
-export function modulePath(name: string, path: string): string {
-  return `/module/${name}/${path.replace(/^\/+/, "")}`;
+export function validModulePagePath(path: string): boolean {
+  return path.startsWith("/") && !/[?#\\%;\x00-\x1f\x7f]/.test(path)
+    && !path.includes("//") && (path === "/" || !path.endsWith("/"))
+    && !path.split("/").some((part) => part === "." || part === "..")
+    && !["/manifest", "/action", "/internal"].some((p) => path === p || path.startsWith(p + "/"));
 }
 
-const trimSlash = (p: string) => (p.length > 1 ? p.replace(/\/+$/, "") : p);
+export function modulePath(name: string, path: string, query?: Record<string, string>): string {
+  const search = query ? new URLSearchParams(query).toString() : "";
+  return `/module/${encodeURIComponent(name)}/${path.replace(/^\/+/, "")}${search ? "?" + search : ""}`;
+}
 
-// uiContribution is the contribution a route shows, when the module declared that path.
 export function uiContribution(modules: Module[] | undefined, name: string, path: string): Contribution | undefined {
-  const want = trimSlash("/" + path.replace(/^\/+/, ""));
-  return modules
-    ?.find((m) => m.name === name)
-    ?.contributions.find((c) => trimSlash(c.path) === want);
+  const want = ("/" + path.replace(/^\/+/, "")).replace(/\/+$/, "") || "/";
+  if (!validModulePagePath(want)) return undefined;
+  return modules?.find((m) => m.name === name && m.ok)?.contributions
+    .filter((c) => (c.slot === "nav" || c.slot === "service.tab") && validModulePagePath(c.path.replace(/\/+$/, "") || "/")
+      && (want === (c.path.replace(/\/+$/, "") || "/")
+        || ((c.path === "/ui" || c.path.startsWith("/ui/")) && want.startsWith(c.path.replace(/\/+$/, "") + "/"))))
+    .sort((a, b) => b.path.length - a.path.length)[0];
 }
 
 // envLines turns the textarea into KEY=value entries, ignoring blank lines.

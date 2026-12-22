@@ -191,7 +191,7 @@ Limit forms to 50 fields, containers to eight nested levels and documents
 to 200 elements including descendants and 1 MiB.
 
 An action may return `{"navigate":{"path":"/ui","query":{"saved":"yes"}}}`.
-Query values are raw single strings, encoded once as URL query parameters. Arrays are unsupported. Keep secrets out of queries, which appear
+Links may use the same separate `query` object alongside `path`. Query values are raw single strings, encoded once as URL query parameters. Arrays are unsupported. Keep secrets out of queries, which appear
 in the browser URL. The panel checks the destination path and role.
 
 ### Actions

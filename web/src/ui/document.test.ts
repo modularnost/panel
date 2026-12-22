@@ -102,3 +102,14 @@ it("counts descendants and legacy fields and limits container depth", () => {
   expect(validComposition([block])).toBe(true);
   expect(validComposition([{ type: "row", children: [block] }])).toBe(false);
 });
+
+describe("module page links", () => {
+  it("encodes separate query values and rejects ambiguous targets", () => {
+    expect(linkTarget({ path: "/ui/details", query: { q: "a & b" } }, "m"))
+      .toEqual({ kind: "route", to: "/module/m/ui/details?q=a+%26+b" });
+    for (const href of [
+      { path: "/ui/../action" }, { path: "/ui/%2f" }, { path: "/ui#fragment" },
+      { path: "/ui?q=x", query: { q: "y" } }, { path: "/ui", query: { page: 2 } },
+    ]) expect(linkTarget(href, "m")).toBeNull();
+  });
+});
