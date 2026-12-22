@@ -170,8 +170,8 @@ for an example and the complete schema.
   parameters of the request. It is a convenience: anybody can write that
   query, so the role check, not the context, is what protects an action.
 
-**Rendering.** A contribution is a document the panel draws: see ADR 8. Until
-2026-10-22 it could also be a page in a frame; that mode is gone (ADR 8).
+**Rendering.** Contributions are entry points. The panel renders module
+pages using the document model in ADR 8.
 
 **Not chosen.** A JavaScript bundle per module loaded into the panel's page:
 it would run with the panel's privileges and bind modules to the SPA's
@@ -213,6 +213,25 @@ dark scheme and phone layout, and with no module code in the browser.
   page it may not see. It is also fetched on open and on reconnect. An event
   says "refetch", not what changed: the document stays the one source of truth.
   This is the opposite direction to the core-to-module events of ADR 7.
+
+**Multipage UI 2 — accepted, pending implementation.** Extend Contract 4
+with the following rules.
+
+- A contribution rooted at `/ui` or below exposes its subtree. The module
+  serves each page as a UI 2 document via GET. Existing paths outside `/ui`
+  remain exact matches. Internal pages need no menu entries.
+- Resolve links, action redirects and update subscriptions against the same
+  canonical module paths and roles (ADR 7). Apply the page and action role
+  checks independently. Keep filters and pagination in the URL. Pass
+  `navigate.query` separately from the path. Never put secrets in URLs.
+- Compose pages and forms from `row`, `group`, `collapse`, `badge` and
+  `divider` alongside existing blocks. The panel controls layout and wrapping.
+  Bound nesting depth and count all descendants. Forms cannot nest.
+- Fields support `description`, `placeholder` and `required`. Each submit
+  button names its own `/action/*` endpoint. The module validates input,
+  handles intermediate steps and returns errors, a message, a refresh or
+  navigation. It owns any draft needed across pages. The browser keeps
+  unsaved input local to the current form.
 
 **Not chosen.** An expression or data-binding language: the module puts the
 data in the document. Module-supplied HTML, CSS or JavaScript in the panel's
