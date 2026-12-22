@@ -1,0 +1,18 @@
+{
+  "ui": 2,
+  "blocks": [
+    {
+      "type": "form",
+      "children": [
+        {
+          "type": "button",
+          "label": "Save",
+          "action": "/action/save",
+          "values": {
+            "x": "fixed"
+          }
+        }
+      ]
+    }
+  ]
+}

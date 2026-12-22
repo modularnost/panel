@@ -1,4 +1,4 @@
-"""Generate the three public contracts. Without --write, check committed copies."""
+"""Generate the public contracts. Without --write, check committed copies."""
 import json
 import re
 import sys
@@ -49,6 +49,10 @@ grants = array(dict(string, pattern="^[a-z][a-z0-9_-]*(:[a-z][a-z0-9_-]*)+$"), u
 page = dict(string, pattern=r"^/(?!.*(?:[?#\\%;]|\.\.(?:/|$)|[\x00-\x1f])).*$")
 contribution = obj("slot title path", slot={"enum": ["nav", "service.tab", "services.action"]},
                    title=text, path=page, role={"enum": ["viewer", "operator", "admin"]}, match=labels)
+contribution["allOf"] = [{
+    "if": {"properties": {"path": {"pattern": r"^/ui(?:/|$)"}}},
+    "then": {"properties": {"path": dict(string, pattern=r"^/ui(?:/(?!\.{1,2}(?:/|$))[^/?#\\%;\x00-\x1f]+)*$")}}
+}]
 event_type = dict(string, pattern=r"^[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)*$", maxLength=96)
 declaration = obj("type title", type=event_type, title=text)
 manifest = obj("contract name version", contract={"const": contract}, name=text, version=text,
@@ -62,7 +66,8 @@ fields = []
 for kind, value in {"text": string, "select": string, "textarea": string, "password": False,
                     "number": number, "switch": boolean, "multiselect": array(string)}.items():
     required = "name" if kind == "text" else "name type"
-    props = {"name": text, "label": string, "type": {"const": kind}, "value": value}
+    props = {"name": text, "label": string, "type": {"const": kind}, "value": value,
+             "description": string, "placeholder": string, "required": boolean}
     if kind in ("select", "multiselect"):
         required += " options"
         props["options"] = options
@@ -70,9 +75,12 @@ for kind, value in {"text": string, "select": string, "textarea": string, "passw
 
 action = dict(string, pattern=r"^/action/[^?#\\%;]+$")
 series = obj("name points", name=string, points=array(array(number, minItems=2, maxItems=2), maxItems=2000))
+blockref = {"$ref": "#/$defs/block"}
+fieldref = {"$ref": "#/$defs/field"}
+children = array(blockref, maxItems=200)
 blocks = []
 for kind, required, props in [
-    ("form", "fields action", dict(fields=array({"$ref": "#/$defs/field"}, maxItems=50), action=action)),
+    ("form", "fields action", dict(fields=array(fieldref, maxItems=50), action=action)),
     ("button", "label action", dict(label=text, action=action, values=labels)),
     ("chart", "series", dict(series=array(series, maxItems=8))),
     ("table", "columns rows", dict(columns=array({"type": "object"}), rows=array({"type": "object"}))),
@@ -81,12 +89,27 @@ for kind, required, props in [
     ("banner", "text", dict(text=string)), ("stat", "label value", dict(label=string, value={"type": ["string", "number"]})),
     ("meter", "value max", dict(value=number, max=number)), ("facts", "items", dict(items=array({"type": "object"}))),
     ("code", "text", dict(text=string)), ("link", "text href", dict(text=string, href={"type": "object"})),
+    ("group", "children", dict(children=True)), ("row", "children", dict(children=True)),
+    ("collapse", "label children", dict(label=text, children=True)),
+    ("divider", "", {}), ("badge", "text", dict(text=string, tone={"enum": ["ok", "bad"]})),
 ]:
     block = obj("type " + required, type={"const": kind}, **props)
     del block["additionalProperties"]
+    if kind == "text":
+        block["not"] = {"required": ["name"]}
+    if kind == "form":
+        block["not"] = {"required": ["children"]}
     blocks.append(block)
-publish("ui.schema", {"$schema": dialect, "$defs": {"field": {"oneOf": fields}},
-                      **obj("ui blocks", ui={"const": ui}, blocks=array({"oneOf": blocks}, maxItems=200))})
+blocks.append({"allOf": [fieldref, {"required": ["type"]}]})
+composed = obj("type children", type={"const": "form"}, children=True)
+blocks.append(composed)
+publish("ui.schema", {"$schema": dialect, "$defs": {"field": {"oneOf": fields}, "block": {"properties": {"children": children}, "oneOf": blocks}},
+                      **obj("ui blocks", ui={"const": ui}, blocks=children)})
+
+canonical = dict(string, pattern=r"^/(?:((?!\.{1,2}(?:/|$))[^/?#\\%;\x00-\x1f]+)(?:/(?!\.{1,2}(?:/|$))[^/?#\\%;\x00-\x1f]+)*)?$")
+publish("action.schema", {"$schema": dialect, **obj(message=string, refresh=boolean,
+    navigate=obj("path", path=canonical, query=labels),
+    error=obj(message=string, fields=labels))})
 
 panel = json.loads((root / "api/openapi.json").read_text(encoding="utf-8"))["components"]["schemas"]
 schemas = {k: panel[k] for k in ("Service", "Redeploy", "Problem", "ProblemBody")}

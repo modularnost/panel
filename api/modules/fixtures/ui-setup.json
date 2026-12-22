@@ -1,0 +1,51 @@
+{
+  "ui": 2,
+  "blocks": [
+    {
+      "type": "group",
+      "children": [
+        {
+          "type": "badge",
+          "text": "Ready",
+          "tone": "ok"
+        },
+        {
+          "type": "divider"
+        },
+        {
+          "type": "collapse",
+          "label": "Settings",
+          "children": [
+            {
+              "type": "form",
+              "children": [
+                {
+                  "type": "row",
+                  "children": [
+                    {
+                      "type": "text",
+                      "name": "title",
+                      "label": "Title",
+                      "description": "Display name",
+                      "placeholder": "Shop",
+                      "required": true
+                    },
+                    {
+                      "type": "password",
+                      "name": "password"
+                    }
+                  ]
+                },
+                {
+                  "type": "button",
+                  "label": "Save",
+                  "action": "/action/save"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

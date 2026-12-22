@@ -1,0 +1,10 @@
+{
+  "navigate": {
+    "path": "/ui",
+    "query": {
+      "saved": [
+        "yes"
+      ]
+    }
+  }
+}

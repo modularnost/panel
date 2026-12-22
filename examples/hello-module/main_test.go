@@ -26,16 +26,17 @@ func TestModuleDocuments(t *testing.T) {
 			path: "/manifest",
 			want: `{
 				"contract": 4, "name": "hello", "version": "0.2.0",
-				"contributions": [{"slot": "nav", "title": "Hello", "path": "/", "role": "operator"}],
+				"contributions": [{"slot": "nav", "title": "Hello", "path": "/ui", "role": "operator"}],
 				"permissions": {"required":["service:read", "service:redeploy"]}
 			}`,
 		},
 		{
 			name: "page lists services in a redeploy form",
-			path: "/",
+			path: "/ui",
 			core: coreExchange{http.MethodGet, "/internal/services", http.StatusOK, `{"items":[{"id":"abc","name":"shop_web"},{"id":"def","name":"shop_db"}]}`},
 			want: `{"ui": 2, "blocks": [
 				{"type": "heading", "level": 1, "text": "hello-module"},
+				{"type":"link","text":"Setup","href":{"path":"/ui/setup"}},
 				{"type": "text", "text": "Services the core can see:"},
 				{"type": "form", "action": "/action/redeploy", "submit": "Redeploy",
 				 "confirm": "Redeploy this service?",
@@ -45,10 +46,11 @@ func TestModuleDocuments(t *testing.T) {
 		},
 		{
 			name: "page shows the core error without a form",
-			path: "/",
+			path: "/ui",
 			core: coreExchange{http.MethodGet, "/internal/services", http.StatusServiceUnavailable, "services unavailable"},
 			want: `{"ui": 2, "blocks": [
 				{"type": "heading", "level": 1, "text": "hello-module"},
+				{"type":"link","text":"Setup","href":{"path":"/ui/setup"}},
 				{"type": "banner", "tone": "error", "text": "core unreachable: core: 503 Service Unavailable: services unavailable"}
 			]}`,
 		},
@@ -216,4 +218,44 @@ func TestRejectUnsignedAction(t *testing.T) {
 	if w.Code != 403 {
 		t.Fatal(w.Code)
 	}
+}
+
+func TestSetup(t *testing.T) {
+	for _, tt := range []struct {
+		body   string
+		status int
+		want   string
+	}{
+		{`{"name":"demo","password":"secret"}`, 200, `{"navigate":{"path":"/ui","query":{"saved":"yes"}}}`},
+		{`{"password":"secret"}`, 422, `{"error":{"message":"Enter a name","fields":{"name":"Enter a name"}}}`},
+	} {
+		t.Run(fmt.Sprint(tt.status), func(t *testing.T) {
+			mux := newTestModule(t, coreExchange{})
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, panelRequest("POST", "/action/save", strings.NewReader(tt.body)))
+			if w.Code != tt.status {
+				t.Fatalf("status = %d", w.Code)
+			}
+			assertJSON(t, w, tt.want)
+		})
+	}
+}
+
+func TestSetupDocument(t *testing.T) {
+	mux := newTestModule(t, coreExchange{})
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, panelRequest("GET", "/ui/setup", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d", w.Code)
+	}
+	assertJSON(t, w, `{"ui":2,"blocks":[
+		{"type":"form","children":[
+			{"type":"group","children":[
+				{"type":"text","text":"Setup"},
+				{"type":"text","name":"name","label":"Name","required":true},
+				{"type":"password","name":"password","label":"Password"}
+			]},
+			{"type":"button","label":"Save","action":"/action/save"}
+		]}
+	]}`)
 }
