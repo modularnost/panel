@@ -6,6 +6,7 @@ import { MemoryRouter, Route, Routes, useNavigate, useParams } from "react-route
 import { expect, it, vi } from "vitest";
 import { api } from "../api/client";
 import { UiPage } from "./UiPage";
+import { DialogsProvider } from "../components/Dialogs";
 
 vi.mock("../api/client", () => ({
   api: { getModulePage: vi.fn() },
@@ -13,7 +14,8 @@ vi.mock("../api/client", () => ({
   retryableQueryError: () => false,
 }));
 
-vi.mock("../auth", () => ({ useMe: () => ({ data: { username: "ann", role: "viewer" } }) }));
+const viewer = vi.hoisted(() => ({ username: "ann", role: "viewer" }));
+vi.mock("../auth", () => ({ useMe: () => ({ data: viewer }) }));
 
 function Page() {
   const { "*": path = "" } = useParams();
@@ -58,6 +60,46 @@ it("restores the page and query on back and forward", async () => {
     await settle();
     expect(container.textContent).toContain("/ui/details?page=2&q=a+%26+b");
   } finally {
+    await act(async () => root.unmount());
+    client.clear();
+    container.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("discards form input when the viewer role changes", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("EventSource", class extends EventTarget { close() {} });
+  vi.mocked(api.getModulePage).mockResolvedValue({
+    ui: 2,
+    blocks: [{ type: "form", children: [
+      { type: "password", name: "token" },
+      { type: "button", label: "Save", action: "/action/save" },
+    ] }],
+  });
+  const client = new QueryClient();
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  const render = () => root.render(<QueryClientProvider client={client}>
+    <MemoryRouter><DialogsProvider><UiPage module="metrics" path="/ui" /></DialogsProvider></MemoryRouter>
+  </QueryClientProvider>);
+  try {
+    await act(async () => render());
+    await settle();
+    const password = container.querySelector<HTMLInputElement>('input[type="password"]');
+    expect(password).not.toBeNull();
+    if (!password) throw new Error("Missing password field");
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(password, "secret");
+      password.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(password.value).toBe("secret");
+    viewer.role = "operator";
+    await act(async () => render());
+    await settle();
+    expect(container.querySelector<HTMLInputElement>('input[type="password"]')?.value).toBe("");
+  } finally {
+    viewer.role = "viewer";
     await act(async () => root.unmount());
     client.clear();
     container.remove();

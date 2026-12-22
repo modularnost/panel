@@ -1,9 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router";
-import { useEffect, useRef } from "react";
 import { useMe } from "../auth";
 import { modulePath } from "../modules";
-import { createContext, useContext, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { api, call } from "../api/client";
 import { Button } from "../components/Button";
 import { useDialogs } from "../components/Dialogs";
@@ -21,9 +20,8 @@ function useAction(module: string, page: string, action: string) {
   const location = useLocation();
   const me = useMe();
   const scope = JSON.stringify([module, page, location.key, me.data?.username, me.data?.role]);
-  const current = useRef<string | null>(scope);
-  current.current = scope;
-  useEffect(() => {
+  const current = useRef<string | null>(null);
+  useLayoutEffect(() => {
     current.current = scope;
     return () => { current.current = null; };
   }, [scope]);
