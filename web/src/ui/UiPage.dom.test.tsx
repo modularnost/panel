@@ -249,3 +249,138 @@ it("confirms the selected composed action before submitting", async () => {
     page: "/overview", action: "/action/delete", values: { name: "Shop" },
   });
 });
+
+it("retains edits across refresh and clears secrets when the form shape changes", async () => {
+  const form: Block = { type: "form", children: [
+    { type: "text", name: "name", value: "Initial" },
+    { type: "password", name: "token" },
+    { type: "button", label: "Save", action: "/action/save" },
+  ] };
+  await renderPage([form]);
+  const name = element<HTMLElement & { value: string }>(container, "md-outlined-text-field");
+  const password = element<HTMLInputElement>(container, 'input[type="password"]');
+  await act(async () => {
+    name.value = "Edited";
+    name.dispatchEvent(new Event("input", { bubbles: true }));
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(password, "secret");
+    password.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const query = queryClient.getQueryCache().find({ queryKey: ["ui", "metrics", "/overview"], exact: false });
+  if (!query) throw new Error("Missing page query");
+  await act(async () => {
+    queryClient.setQueryData(query.queryKey, (old: Record<string, unknown>) => ({
+      ...old, blocks: [{ ...form, children: [
+        { type: "text", name: "name", value: "Updated" },
+        { type: "password", name: "token" },
+        { type: "button", label: "Save", action: "/action/save" },
+      ] }],
+    }));
+    await new Promise(resolve => setTimeout(resolve, 0));
+  });
+  expect(element<HTMLElement & { value: string }>(container, "md-outlined-text-field").value).toBe("Edited");
+  await act(async () => {
+    queryClient.setQueryData(query.queryKey, (old: Record<string, unknown>) => ({
+      ...old, blocks: [{ ...form, children: [
+        { type: "text", name: "name", value: "Updated" },
+        { type: "text", name: "token", value: "" },
+        { type: "button", label: "Save", action: "/action/save" },
+      ] }],
+    }));
+    await new Promise(resolve => setTimeout(resolve, 0));
+  });
+  await act(async () => element<HTMLButtonElement>(container, "form button").click());
+  expect(runModuleAction).toHaveBeenCalledWith("metrics", {
+    page: "/overview", action: "/action/save", values: { name: "Updated", token: "" },
+  });
+});
+
+it("prevents duplicate submissions and retains non-secret edits after a failed request", async () => {
+  let reject!: (reason: Error) => void;
+  runModuleAction.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+  await renderPage([{ type: "form", action: "/action/save", fields: [{ type: "text", name: "name", value: "Shop" }] }]);
+  const form = element<HTMLFormElement>(container, "form");
+  await act(async () => {
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  });
+  expect(runModuleAction).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    reject(new Error("Request failed"));
+    await new Promise(resolve => setTimeout(resolve, 0));
+  });
+  expect(element<HTMLElement & { value: string }>(container, "md-outlined-text-field").value).toBe("Shop");
+  expect(container.textContent).toContain("Request failed");
+});
+
+it("submits on Enter from a text field and sends typed values", async () => {
+  await renderPage([{ type: "form", action: "/action/save", fields: [
+    { type: "text", name: "name", value: "Initial" },
+    { type: "number", name: "count", value: 0 },
+    { type: "password", name: "password" },
+  ] }]);
+  const field = element<HTMLElement & { value: string }>(container, "md-outlined-text-field");
+  const form = element<HTMLFormElement>(container, "form");
+  Object.defineProperty(field, "form", { configurable: true, value: form });
+  await act(async () => {
+    field.value = "Typed";
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => {
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  });
+  expect(runModuleAction).toHaveBeenCalledWith("metrics", {
+    page: "/overview", action: "/action/save", values: { name: "Typed", count: 0 },
+  });
+});
+
+it("shows composed field metadata and server errors and submits the clicked action", async () => {
+  runModuleAction.mockResolvedValueOnce({ message: "", error: { fields: { name: "Name is required" } } });
+  await renderPage([{ type: "form", children: [
+    { type: "text", name: "name", label: "Name", description: "Service name", placeholder: "Enter name", required: true },
+    { type: "password", name: "password" },
+    { type: "button", label: "Check", action: "/action/check" },
+    { type: "button", label: "Save", action: "/action/save" },
+  ] }]);
+  const field = element<HTMLElement & { label: string; placeholder: string; errorText: string }>(container, "md-outlined-text-field");
+  expect(field.label).toContain("Name *");
+  expect(field.placeholder).toBe("Enter name");
+  expect(container.textContent).toContain("Service name");
+  const buttons = container.querySelectorAll<HTMLButtonElement>("form button");
+  await act(async () => buttons[0].click());
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+  expect(runModuleAction).toHaveBeenCalledWith("metrics", {
+    page: "/overview", action: "/action/check", values: { name: "" },
+  });
+  expect(field.errorText).toBe("Name is required");
+  await act(async () => buttons[1].click());
+  expect(runModuleAction).toHaveBeenLastCalledWith("metrics", {
+    page: "/overview", action: "/action/save", values: { name: "" },
+  });
+});
+
+it("filters searchable selections while retaining the selected option", async () => {
+  const options = Array.from({ length: 12 }, (_, i) => ({ value: String(i), label: `Option ${i}` }));
+  await renderPage([{ type: "form", action: "/action/save", fields: [
+    { type: "select", name: "choice", label: "Choice", value: "0", options },
+  ] }]);
+  const search = element<HTMLElement & { value: string }>(container, "md-outlined-text-field");
+  await act(async () => {
+    search.value = "11";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const choices = Array.from(container.querySelectorAll("md-select-option"), el => (el as HTMLElement & { value: string }).value);
+  expect(choices).toEqual(["0", "11"]);
+  expect(runModuleAction).not.toHaveBeenCalled();
+});
+
+it("uses the first composed action for implicit submission", async () => {
+  await renderPage([{ type: "form", children: [
+    { type: "text", name: "name", value: "Shop" },
+    { type: "button", label: "Check", action: "/action/check" },
+    { type: "button", label: "Save", action: "/action/save" },
+  ] }]);
+  await act(async () => element<HTMLFormElement>(container, "form").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  expect(runModuleAction).toHaveBeenCalledWith("metrics", {
+    page: "/overview", action: "/action/check", values: { name: "Shop" },
+  });
+});

@@ -8,7 +8,7 @@ import { Chip, type Tone } from "../components/Chip";
 import { EmptyTableRow, Table } from "../components/Table";
 import { ButtonBlock, ComposedForm, FormBlock, useComposedForm } from "./Action";
 import { Chart, CursorProvider, type ChartBlock } from "./Chart";
-import { type Block, formatUnix, formatValue, groupStats, linkTarget, validComposition } from "./document";
+import { type Block, formIdentity, formatUnix, formatValue, groupStats, linkTarget, validComposition } from "./document";
 
 // queryFor is what the module is asked: what the panel's own URL carries (a
 // chart's range), with the context of a tab on top, which the URL cannot set.
@@ -127,8 +127,8 @@ function BlockView({ block, module, page, documentKey }: { block: Block; module:
     case "button":
       return <ButtonBlock block={block} module={module} page={page} />;
     case "form":
-      if (Array.isArray(block.children)) return <ComposedForm key={JSON.stringify([documentKey, block.children])} block={block} module={module} page={page}>{children()}</ComposedForm>;
-      return <FormBlock key={JSON.stringify([documentKey, block.action, block.fields])} block={block} module={module} page={page} />;
+      if (Array.isArray(block.children)) return <ComposedForm key={JSON.stringify([documentKey, formIdentity(block)])} block={block} module={module} page={page}>{children()}</ComposedForm>;
+      return <FormBlock key={JSON.stringify([documentKey, formIdentity(block)])} block={block} module={module} page={page} />;
     case "link":
       return (
         <p>

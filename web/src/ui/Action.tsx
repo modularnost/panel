@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import { modulePath } from "../modules";
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useRef, useState, type ReactNode } from "react";
 import { api, call } from "../api/client";
 import { Button } from "../components/Button";
 import { useDialogs } from "../components/Dialogs";
@@ -61,9 +61,11 @@ export function ButtonBlock({ block, module, page }: { block: Block; module: str
 
 export function FormBlock({ block, module, page }: { block: Block; module: string; page: string }) {
   const fields = formFields(block.fields);
-  const [values, setValues] = useState(() => formDefaults(fields));
+  const [edits, setValues] = useState<Record<string, string | string[]>>({});
+  const values = { ...formDefaults(fields), ...edits };
   const run = useAction(module, page, str(block.action));
   const askFirst = useAskFirst(block);
+  const submitting = useRef(false);
   const set = (name: string, value: string | string[]) => setValues((prev) => ({ ...prev, [name]: value }));
 
   return (
@@ -71,9 +73,17 @@ export function FormBlock({ block, module, page }: { block: Block; module: strin
       className="ui-form"
       onSubmit={async (e) => {
         e.preventDefault();
-        if (await askFirst()) {
-          run.mutate({ values: formPayload(fields, values) });
+        if (submitting.current) return;
+        submitting.current = true;
+        try {
+          if (!(await askFirst())) return;
+          const request = run.mutateAsync({ values: formPayload(fields, values) });
           for (const field of fields) if (field.type === "password") set(field.name, "");
+          await request;
+        } catch {
+          return;
+        } finally {
+          submitting.current = false;
         }
       }}
     >
@@ -85,41 +95,36 @@ export function FormBlock({ block, module, page }: { block: Block; module: strin
 }
 
 function FieldControl({ f, values, set, error }: { f: ReturnType<typeof formFields>[number]; values: Record<string, string | string[]>; set: (name: string, value: string | string[]) => void; error?: string }) {
-        const value = values[f.name];
-
-        return (
-          <div key={f.name}>
-            {f.type === "multiselect" ? (
-              <label>{f.label}
-                <select multiple value={value} onChange={(e) => set(f.name, Array.from(e.target.selectedOptions, o => o.value))}>
-                  {f.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-                </select>
-              </label>
-            ) : f.type === "textarea" ? (
-              <label>{f.label}<textarea placeholder={f.placeholder} value={value} onChange={e => set(f.name, e.target.value)} /></label>
-            ) : f.type === "password" || f.type === "number" ? (
-              <label>{f.label}<input placeholder={f.placeholder} type={f.type} autoComplete={f.type === "password" ? "new-password" : undefined}
-                step={f.type === "number" ? "any" : undefined} value={value} onChange={e => set(f.name, e.target.value)} /></label>
-            ) : f.type === "switch" ? (
-              <Switch label={f.label} checked={values[f.name] === "true"} onChange={(on) => set(f.name, String(on))} />
-            ) : f.type === "select" ? (
-              <Select label={f.label} value={String(value)} onChange={(v) => set(f.name, v)}>
-                {f.options.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </Select>
-            ) : (
-              <TextField label={f.label} placeholder={f.placeholder} supportingText={f.description} value={String(value)} onChange={(v) => set(f.name, v)} />
-            )}
-            {f.required && <span className="muted">Required</span>}
-            {f.description && f.type !== "text" && <span className="muted">{f.description}</span>}
-            {typeof error === "string" && <span role="alert" className="error">{error}</span>}
-          </div>
-        );
+  const value = values[f.name] ?? "";
+  const [search, setSearch] = useState("");
+  const options = f.options.filter(o => o.label.toLowerCase().includes(search.toLowerCase()) || o.value.toLowerCase().includes(search.toLowerCase()));
+  const label = f.label + (f.required ? " *" : "");
+  return <div>
+    {(f.type === "select" || f.type === "multiselect") && f.options.length > 10 && <div onKeyDownCapture={e => { if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); } }}><TextField label={`Search ${f.label}`} value={search} onChange={setSearch} /></div>}
+    {f.type === "multiselect" ? (
+      <fieldset><legend>{label}</legend>
+        {options.map(o => <label key={o.value}><input type="checkbox" checked={Array.isArray(value) && value.includes(o.value)}
+          onChange={e => set(f.name, e.target.checked ? [...(Array.isArray(value) ? value : []), o.value] : (Array.isArray(value) ? value : []).filter(v => v !== o.value))} />{o.label}</label>)}
+      </fieldset>
+    ) : f.type === "switch" ? (
+      <Switch label={label} checked={value === "true"} onChange={on => set(f.name, String(on))} />
+    ) : f.type === "select" ? (
+      <Select label={label} value={String(value)} onChange={v => set(f.name, v)}>
+        {[...new Map([...f.options.filter(o => o.value === value), ...options].map(o => [o.value, o])).values()].map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </Select>
+    ) : f.type === "password" ? (
+      <label>{label}<input type="password" autoComplete="new-password" placeholder={f.placeholder} value={String(value)} onChange={e => set(f.name, e.target.value)} /></label>
+    ) : f.type === "number" ? (
+      <label>{label}<input type="number" step="any" placeholder={f.placeholder} value={String(value)} onChange={e => set(f.name, e.target.value)} /></label>
+    ) : (
+      <TextField label={label} type={f.type === "textarea" ? "textarea" : "text"}
+        placeholder={f.placeholder}
+        value={String(value)} onChange={v => set(f.name, v)} error={error} />
+    )}
+    {f.description && <span className="muted">{f.description}</span>}
+    {error && f.type !== "text" && f.type !== "textarea" && <span role="alert" className="error">{error}</span>}
+  </div>;
 }
-
 
 const ComposedContext = createContext<{
   field: (block: Block) => ReactNode;
@@ -147,8 +152,10 @@ export function ComposedForm({ block, module, page, children }: {
   }
   collect(block.children);
   const fields = formFields(blocks);
-  const [values, setValues] = useState(() => formDefaults(fields));
+  const [edits, setValues] = useState<Record<string, string | string[]>>({});
+  const values = { ...formDefaults(fields), ...edits };
   const { confirm } = useDialogs();
+  const submitting = useRef(false);
   const run = useAction(module, page, "");
   const set = (name: string, value: string | string[]) => setValues(prev => ({ ...prev, [name]: value }));
   const context = {
@@ -164,10 +171,19 @@ export function ComposedForm({ block, module, page, children }: {
       const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
       const button = actions[submitter ? Number(submitter.value) : 0];
       if (!button || !str(button.action)) return;
-      const question = str(button.confirm);
-      if (question && !(await confirm({ title: question, message: "", action: str(button.label) || "Confirm", danger: button.tone === "danger" }))) return;
-      run.mutate({ values: formPayload(fields, values), endpoint: str(button.action) });
-      for (const field of fields) if (field.type === "password") set(field.name, "");
+      if (submitting.current) return;
+      submitting.current = true;
+      try {
+        const question = str(button.confirm);
+        if (question && !(await confirm({ title: question, message: "", action: str(button.label) || "Confirm", danger: button.tone === "danger" }))) return;
+        const request = run.mutateAsync({ values: formPayload(fields, values), endpoint: str(button.action) });
+        for (const field of fields) if (field.type === "password") set(field.name, "");
+        await request;
+      } catch {
+        return;
+      } finally {
+        submitting.current = false;
+      }
     }}>{children}<Result run={run} /></form>
   </ComposedContext.Provider>;
 }

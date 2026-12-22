@@ -136,6 +136,15 @@ export function formPayload(fields: Field[], values: ReturnType<typeof formDefau
   return Object.fromEntries(entries);
 }
 
+export function formIdentity(block: Block): string {
+  function shape(item: Block): unknown {
+    return [item.type, item.name, item.action,
+      Array.isArray(item.fields) ? item.fields.map((f: Block) => [f.name, f.type]) : null,
+      Array.isArray(item.children) ? item.children.map((c: Block) => shape(c)) : null];
+  }
+  return JSON.stringify(shape(block));
+}
+
 export function validComposition(blocks: Block[]): boolean {
   let count = 0;
   function visit(items: unknown, depth: number, names: Set<string> | null, legacy = false): boolean {
