@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 	"net/url"
-	"path"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -51,6 +50,13 @@ func validActionValues(values map[string]any) bool {
 
 type actionOutput struct{ Body apiActionResult }
 
+func pageRole(c modules.Contribution) string {
+	if c.Role == "" {
+		return store.RoleOperator
+	}
+	return c.Role
+}
+
 type apiPageChanged struct {
 	Path string `json:"path"`
 }
@@ -69,11 +75,12 @@ func (s *Server) uiPage(ctx context.Context, name, p string) (modules.Module, st
 	if !m.OK() {
 		return m, u, "", problem(http.StatusBadGateway, "module_unavailable", "module unavailable")
 	}
-	p = path.Clean("/" + p)
-	if _, ok := m.UIPage(p); !ok {
+	c, ok := m.UIPage(p)
+	if !ok {
 		return m, u, "", problem(http.StatusNotFound, "not_found", "the module has no ui page at "+p)
 	}
-	if need := m.RoleFor(p); !store.AtLeast(u.Role, need) {
+	need := pageRole(c)
+	if !store.AtLeast(u.Role, need) {
 		return m, u, "", problem(http.StatusForbidden, "forbidden", "role "+need+" required, you have "+u.Role)
 	}
 	return m, u, p, nil
@@ -120,7 +127,8 @@ func (s *Server) registerPages(api huma.API, viewer huma.Middlewares) {
 		if !ok || len(in.Body.Values) > modules.MaxActionValues {
 			return nil, problem(http.StatusBadRequest, "bad_request", "action: a path below /action/, with at most 50 values")
 		}
-		if need := m.RoleFor(action); !store.AtLeast(u.Role, need) {
+		need := m.RoleFor(action)
+		if !store.AtLeast(u.Role, need) {
 			return nil, problem(http.StatusForbidden, "forbidden", "role "+need+" required, you have "+u.Role)
 		}
 		if !validActionValues(in.Body.Values) {
@@ -129,6 +137,12 @@ func (s *Server) registerPages(api huma.API, viewer huma.Middlewares) {
 		result, err := s.Modules.Act(ctx, m, action, in.Body.Values, modules.Viewer{Username: u.Username, Role: u.Role})
 		if err != nil {
 			return nil, backendProblem(http.StatusBadGateway, "module_error", err)
+		}
+		if result.Navigate != nil {
+			c, ok := m.UIPage(result.Navigate.Path)
+			if !ok || !store.AtLeast(u.Role, pageRole(c)) {
+				return nil, problem(http.StatusForbidden, "forbidden", "navigation target is not permitted")
+			}
 		}
 		return &actionOutput{Body: apiActionResult(result)}, nil
 	})
@@ -190,6 +204,6 @@ func (s *Server) uiChanged(w http.ResponseWriter, r *http.Request, m modules.Mod
 		writeAPIError(w, 404, "not_found", "Page not declared by this module")
 		return
 	}
-	s.Pages.Notify(m.Name, path.Clean("/"+in.Path))
+	s.Pages.Notify(m.Name, in.Path)
 	w.WriteHeader(http.StatusNoContent)
 }

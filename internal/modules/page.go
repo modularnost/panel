@@ -95,16 +95,35 @@ func checkChart(b map[string]any) error {
 	return nil
 }
 
-// UIPage is the ui contribution whose page is p: only a page the manifest
-// declared is fetched or notified about.
+func validPagePath(p string) bool {
+	return strings.HasPrefix(p, "/") && !ambiguousPath(p) && path.Clean(p) == p &&
+		p != "/manifest" && !strings.HasPrefix(p, "/manifest/") &&
+		p != "/action" && !strings.HasPrefix(p, "/action/") &&
+		p != "/internal" && !strings.HasPrefix(p, "/internal/")
+}
+
+// UIPage resolves exact legacy pages and descendants of declared /ui pages.
 func (m Module) UIPage(p string) (Contribution, bool) {
-	p = path.Clean("/" + p)
+	if !validPagePath(p) {
+		return Contribution{}, false
+	}
+	var best Contribution
+	found := false
+	bestLen := -1
 	for _, c := range m.Manifest.Contributions {
-		if path.Clean(c.Path) == p {
-			return c, true
+		root := strings.TrimSuffix(c.Path, "/")
+		if c.Path == "/" {
+			root = "/"
+		}
+		if !validPagePath(root) {
+			continue
+		}
+		matches := p == root || ((root == "/ui" || strings.HasPrefix(root, "/ui/")) && strings.HasPrefix(p, root+"/"))
+		if matches && len(root) > bestLen {
+			best, found, bestLen = c, true, len(root)
 		}
 	}
-	return Contribution{}, false
+	return best, found
 }
 
 // Viewer is who is looking at a page, as the module is told.
@@ -213,7 +232,7 @@ func (r *Registry) Act(ctx context.Context, m Module, action string, values map[
 	}
 	if out.Navigate != nil {
 		p := out.Navigate.Path
-		if _, ok := m.UIPage(p); !ok || !strings.HasPrefix(p, "/") || ambiguousPath(p) || path.Clean(p) != p {
+		if _, ok := m.UIPage(p); !ok {
 			return ActionResult{}, errors.New("invalid module navigation")
 		}
 	}
